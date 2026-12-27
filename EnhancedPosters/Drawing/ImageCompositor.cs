@@ -16,7 +16,7 @@ namespace EnhancedPosters.Drawing;
 public static class ImageCompositor
 {
     /// <summary>
-    /// Composites overlays on top of a poster image stream.
+    /// Composites overlays on top of a poster image stream in a single render pass.
     /// </summary>
     /// <param name="posterStream">The source poster stream.</param>
     /// <param name="mediaInfo">The extracted media information.</param>
@@ -34,50 +34,61 @@ public static class ImageCompositor
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(themeManager);
 
-        var baseBitmap = SKBitmap.Decode(posterStream);
+        using var baseBitmap = SKBitmap.Decode(posterStream);
         if (baseBitmap is null)
         {
             throw new InvalidOperationException("Failed to decode poster image stream.");
         }
 
-        if (configuration.AutoCropToPortraitRatio)
+        // Compute source crop rectangle and final surface dimensions in a single pass (no intermediate bitmaps).
+        var srcRect = configuration.AutoCropToPortraitRatio
+            ? ComputePortraitCropRect(baseBitmap.Width, baseBitmap.Height)
+            : new SKRect(0, 0, baseBitmap.Width, baseBitmap.Height);
+
+        var targetWidth = (int)Math.Round(srcRect.Width);
+        var targetHeight = (int)Math.Round(srcRect.Height);
+
+        if (configuration.ResizeLowResolutionPosters &&
+            (targetWidth < configuration.TargetPosterWidth || targetHeight < configuration.TargetPosterHeight))
         {
-            baseBitmap = CropToPortraitRatio(baseBitmap);
+            var scale = Math.Max(
+                (double)configuration.TargetPosterWidth / targetWidth,
+                (double)configuration.TargetPosterHeight / targetHeight);
+            targetWidth = Math.Max(1, (int)Math.Round(targetWidth * scale));
+            targetHeight = Math.Max(1, (int)Math.Round(targetHeight * scale));
         }
 
-        if (configuration.ResizeLowResolutionPosters)
+        using var surface = SKSurface.Create(new SKImageInfo(targetWidth, targetHeight, SKColorType.Rgba8888, SKAlphaType.Premul));
+        var canvas = surface.Canvas;
+
+        // 1. Draw pristine original poster with crop + upscale in a single pass
+        var dstRect = new SKRect(0, 0, targetWidth, targetHeight);
+        if (srcRect.Left == 0 && srcRect.Top == 0 && targetWidth == baseBitmap.Width && targetHeight == baseBitmap.Height)
         {
-            baseBitmap = UpscaleToMinimumResolution(baseBitmap, configuration.TargetPosterWidth, configuration.TargetPosterHeight);
-        }
-
-        using (baseBitmap)
-        {
-            var width = baseBitmap.Width;
-            var height = baseBitmap.Height;
-
-            using var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
-            var canvas = surface.Canvas;
-
-            // 1. Draw pristine original poster (guaranteed 2:3 aspect ratio if auto-crop is enabled)
             canvas.DrawBitmap(baseBitmap, 0, 0);
-
-            // 2. Draw Badges (Media, Edition, 3D) grouped by AnchorPosition
-            DrawAllBadges(canvas, width, height, mediaInfo, configuration, themeManager);
-
-            // 3. Draw Dynamic Rating Pill
-            DrawRatingBadge(canvas, width, height, mediaInfo, configuration);
-
-            canvas.Flush();
-
-            // 4. Encode to high-quality JPEG
-            using var image = surface.Snapshot();
-            using var data = image.Encode(SKEncodedImageFormat.Jpeg, 92);
-
-            var outputStream = new MemoryStream();
-            data.SaveTo(outputStream);
-            outputStream.Position = 0;
-            return outputStream;
         }
+        else
+        {
+            using var resizePaint = new SKPaint { FilterQuality = SKFilterQuality.High };
+            canvas.DrawBitmap(baseBitmap, srcRect, dstRect, resizePaint);
+        }
+
+        // 2. Draw Badges (Media, Edition, 3D) grouped by AnchorPosition using cached SKImages
+        DrawAllBadges(canvas, targetWidth, targetHeight, mediaInfo, configuration, themeManager);
+
+        // 3. Draw Dynamic Rating Pill
+        DrawRatingBadge(canvas, targetWidth, targetHeight, mediaInfo, configuration);
+
+        canvas.Flush();
+
+        // 4. Encode to high-quality JPEG
+        using var image = surface.Snapshot();
+        using var data = image.Encode(SKEncodedImageFormat.Jpeg, 92);
+
+        var outputStream = new MemoryStream();
+        data.SaveTo(outputStream);
+        outputStream.Position = 0;
+        return outputStream;
     }
 
     private static void DrawAllBadges(
@@ -88,7 +99,6 @@ public static class ImageCompositor
         PluginConfiguration config,
         ThemeAssetManager themeManager)
     {
-        // Group badges by their target anchor position
         var anchorGroups = new Dictionary<AnchorPosition, (int OffsetX, int OffsetY, float ScalePercent, List<string> Keys)>();
 
         void AddBadgeKey(AnchorPosition anchor, int offsetX, int offsetY, float scalePercent, string key)
@@ -144,46 +154,36 @@ public static class ImageCompositor
                 ? Math.Max(14f, totalHeight - (padY * 2f))
                 : totalHeight;
 
-            var loadedBadges = new List<SKBitmap>();
-            try
+            var loadedBadges = new List<SKImage>(keys.Count);
+            foreach (var key in keys)
             {
-                foreach (var key in keys)
+                var customData = config.GetCustomBadge(key);
+                var img = themeManager.GetCachedBadgeImage(config.Theme, key, badgeHeight, customData, transparentBg: config.CombineBadgesInPill);
+                if (img is not null)
                 {
-                    var customData = config.GetCustomBadge(key);
-                    var bmp = themeManager.GetBadge(config.Theme, key, badgeHeight, customData, transparentBg: config.CombineBadgesInPill);
-                    if (bmp is not null)
-                    {
-                        loadedBadges.Add(bmp);
-                    }
-                }
-
-                if (loadedBadges.Count == 0)
-                {
-                    continue;
-                }
-
-                // Resolve effective offsets: fallback to offsetY if offsetX <= 0, and scale proportionally to poster resolution
-                var effOffsetX = offsetX > 0 ? offsetX : (offsetY > 0 ? offsetY : 24);
-                var effOffsetY = offsetY > 0 ? offsetY : 24;
-
-                var scaledOffsetX = (int)Math.Round(effOffsetX * scaleX);
-                var scaledOffsetY = (int)Math.Round(effOffsetY * scaleY);
-
-                if (config.CombineBadgesInPill)
-                {
-                    RenderCombinedPill(canvas, posterWidth, posterHeight, anchor, scaledOffsetX, scaledOffsetY, totalHeight, loadedBadges, config);
-                }
-                else
-                {
-                    RenderSeparateBadges(canvas, posterWidth, posterHeight, anchor, scaledOffsetX, scaledOffsetY, badgeHeight, loadedBadges, config);
+                    loadedBadges.Add(img);
                 }
             }
-            finally
+
+            if (loadedBadges.Count == 0)
             {
-                foreach (var b in loadedBadges)
-                {
-                    b.Dispose();
-                }
+                continue;
+            }
+
+            // Resolve effective offsets: fallback to offsetY if offsetX <= 0, and scale proportionally to poster resolution
+            var effOffsetX = offsetX > 0 ? offsetX : (offsetY > 0 ? offsetY : 24);
+            var effOffsetY = offsetY > 0 ? offsetY : 24;
+
+            var scaledOffsetX = (int)Math.Round(effOffsetX * scaleX);
+            var scaledOffsetY = (int)Math.Round(effOffsetY * scaleY);
+
+            if (config.CombineBadgesInPill)
+            {
+                RenderCombinedPill(canvas, posterWidth, posterHeight, anchor, scaledOffsetX, scaledOffsetY, totalHeight, loadedBadges, config);
+            }
+            else
+            {
+                RenderSeparateBadges(canvas, posterWidth, posterHeight, anchor, scaledOffsetX, scaledOffsetY, badgeHeight, loadedBadges, config);
             }
         }
     }
@@ -196,7 +196,7 @@ public static class ImageCompositor
         int offsetX,
         int offsetY,
         float containerHeight,
-        List<SKBitmap> badges,
+        List<SKImage> badges,
         PluginConfiguration config)
     {
         var scaleX = Math.Max(1f, posterWidth / 1000f);
@@ -268,7 +268,7 @@ public static class ImageCompositor
         foreach (var badge in badges)
         {
             var curY = originY + ((pillHeight - badge.Height) / 2f);
-            canvas.DrawBitmap(badge, curX, curY);
+            canvas.DrawImage(badge, curX, curY);
             curX += badge.Width + itemSpacing;
         }
     }
@@ -281,10 +281,12 @@ public static class ImageCompositor
         int offsetX,
         int offsetY,
         float badgeHeight,
-        List<SKBitmap> badges,
+        List<SKImage> badges,
         PluginConfiguration config)
     {
-        var spacing = config.MediaBadgesSpacing;
+        var scaleX = Math.Max(1f, posterWidth / 1000f);
+        var scaleY = Math.Max(1f, posterHeight / 1500f);
+        var spacing = config.MediaBadgesSpacing * (config.MediaBadgesDirection == BadgeLayoutDirection.Horizontal ? scaleX : scaleY);
         float totalWidth;
         float totalHeight;
 
@@ -330,7 +332,7 @@ public static class ImageCompositor
 
         foreach (var badge in badges)
         {
-            canvas.DrawBitmap(badge, currentX, currentY);
+            canvas.DrawImage(badge, currentX, currentY);
 
             if (config.MediaBadgesDirection == BadgeLayoutDirection.Horizontal)
             {
@@ -358,6 +360,8 @@ public static class ImageCompositor
         var score = mediaInfo.Rating.Value;
         var scoreText = score.ToString("0.0", CultureInfo.InvariantCulture);
 
+        var scaleX = Math.Max(1f, posterWidth / 1000f);
+        var scaleY = Math.Max(1f, posterHeight / 1500f);
         var pillHeight = Math.Max(24f, posterHeight * (config.RatingBadgeScalePercent / 100f));
         var fontSize = pillHeight * 0.70f;
 
@@ -366,18 +370,16 @@ public static class ImageCompositor
             Color = SKColor.TryParse(config.RatingTextColor, out var textColor) ? textColor : SKColors.Black,
             IsAntialias = true,
             TextSize = fontSize,
-            Typeface = SKTypeface.FromFamilyName("Arial", SKFontStyleWeight.Bold, SKFontStyleWidth.Normal, SKFontStyleSlant.Upright)
+            Typeface = ThemeAssetManager.BoldTypeface
         };
 
         var textWidth = textPaint.MeasureText(scoreText);
-        var paddingX = config.RatingPaddingX;
+        var paddingX = config.RatingPaddingX * scaleX;
         var pillWidth = textWidth + (paddingX * 2f);
 
         var effOffsetX = config.RatingBadgeOffsetX > 0 ? config.RatingBadgeOffsetX : (config.RatingBadgeOffsetY > 0 ? config.RatingBadgeOffsetY : 24);
         var effOffsetY = config.RatingBadgeOffsetY > 0 ? config.RatingBadgeOffsetY : 24;
 
-        var scaleX = Math.Max(1f, posterWidth / 1000f);
-        var scaleY = Math.Max(1f, posterHeight / 1500f);
         var scaledOffsetX = (int)Math.Round(effOffsetX * scaleX);
         var scaledOffsetY = (int)Math.Round(effOffsetY * scaleY);
 
@@ -391,7 +393,8 @@ public static class ImageCompositor
             scaledOffsetY);
 
         var pillRect = new SKRect(originX, originY, originX + pillWidth, originY + pillHeight);
-        var cornerRadius = config.UseGlobalCornerRadiusForRating ? config.PillCornerRadius : config.RatingCornerRadius;
+        var baseCornerRadius = config.UseGlobalCornerRadiusForRating ? config.PillCornerRadius : config.RatingCornerRadius;
+        var cornerRadius = baseCornerRadius * Math.Max(scaleX, scaleY);
         var roundRect = new SKRoundRect(pillRect, cornerRadius);
 
         // Resolve background color (score-based tiers or fixed)
@@ -473,47 +476,20 @@ public static class ImageCompositor
     {
         ArgumentNullException.ThrowIfNull(source);
 
-        const double targetRatio = 2.0 / 3.0;
-        var currentRatio = (double)source.Width / source.Height;
-
-        // If already within 0.5% of 2:3 aspect ratio, no crop needed
-        if (Math.Abs(currentRatio - targetRatio) < 0.005)
+        var cropRect = ComputePortraitCropRect(source.Width, source.Height);
+        if (cropRect.Left == 0 && cropRect.Top == 0 &&
+            (int)cropRect.Width == source.Width && (int)cropRect.Height == source.Height)
         {
             return source;
         }
 
-        int cropX = 0;
-        int cropY = 0;
-        int targetWidth = source.Width;
-        int targetHeight = source.Height;
-
-        if (currentRatio > targetRatio)
-        {
-            // Wider than 2:3 (e.g. 513x748 or 1000x1400) - crop left and right equally
-            targetWidth = Math.Min(source.Width, Math.Max(1, (int)Math.Round(source.Height * targetRatio)));
-            cropX = Math.Max(0, (source.Width - targetWidth) / 2);
-            if (cropX + targetWidth > source.Width)
-            {
-                targetWidth = source.Width - cropX;
-            }
-        }
-        else
-        {
-            // Taller than 2:3 (e.g. 1000x1600) - crop top and bottom equally
-            targetHeight = Math.Min(source.Height, Math.Max(1, (int)Math.Round(source.Width / targetRatio)));
-            cropY = Math.Max(0, (source.Height - targetHeight) / 2);
-            if (cropY + targetHeight > source.Height)
-            {
-                targetHeight = source.Height - cropY;
-            }
-        }
-
+        var targetWidth = (int)cropRect.Width;
+        var targetHeight = (int)cropRect.Height;
         var croppedBitmap = new SKBitmap(targetWidth, targetHeight, source.ColorType, source.AlphaType);
         using var canvas = new SKCanvas(croppedBitmap);
-        var srcRect = new SKRectI(cropX, cropY, cropX + targetWidth, cropY + targetHeight);
         var dstRect = new SKRect(0, 0, targetWidth, targetHeight);
         using var paint = new SKPaint { FilterQuality = SKFilterQuality.High };
-        canvas.DrawBitmap(source, srcRect, dstRect, paint);
+        canvas.DrawBitmap(source, cropRect, dstRect, paint);
         canvas.Flush();
 
         source.Dispose();
@@ -521,7 +497,7 @@ public static class ImageCompositor
     }
 
     /// <summary>
-    /// Upscales a bitmap to the target minimum dimensions using high-quality filtering if it is smaller than either dimension.
+    /// Upscales a bitmap proportionally to meet the target minimum dimensions using high-quality filtering if it is smaller than either dimension.
     /// </summary>
     /// <param name="source">The source bitmap.</param>
     /// <param name="minWidth">The target minimum width in pixels.</param>
@@ -536,8 +512,9 @@ public static class ImageCompositor
             return source;
         }
 
-        var targetWidth = Math.Max(source.Width, minWidth);
-        var targetHeight = Math.Max(source.Height, minHeight);
+        var scale = Math.Max((double)minWidth / source.Width, (double)minHeight / source.Height);
+        var targetWidth = Math.Max(1, (int)Math.Round(source.Width * scale));
+        var targetHeight = Math.Max(1, (int)Math.Round(source.Height * scale));
 
         var upscaled = new SKBitmap(targetWidth, targetHeight, source.ColorType, source.AlphaType);
         using var canvas = new SKCanvas(upscaled);
@@ -549,6 +526,43 @@ public static class ImageCompositor
 
         source.Dispose();
         return upscaled;
+    }
+
+    private static SKRect ComputePortraitCropRect(int sourceWidth, int sourceHeight)
+    {
+        const double targetRatio = 2.0 / 3.0;
+        var currentRatio = (double)sourceWidth / sourceHeight;
+
+        if (Math.Abs(currentRatio - targetRatio) < 0.005)
+        {
+            return new SKRect(0, 0, sourceWidth, sourceHeight);
+        }
+
+        int cropX = 0;
+        int cropY = 0;
+        int targetWidth = sourceWidth;
+        int targetHeight = sourceHeight;
+
+        if (currentRatio > targetRatio)
+        {
+            targetWidth = Math.Min(sourceWidth, Math.Max(1, (int)Math.Round(sourceHeight * targetRatio)));
+            cropX = Math.Max(0, (sourceWidth - targetWidth) / 2);
+            if (cropX + targetWidth > sourceWidth)
+            {
+                targetWidth = sourceWidth - cropX;
+            }
+        }
+        else
+        {
+            targetHeight = Math.Min(sourceHeight, Math.Max(1, (int)Math.Round(sourceWidth / targetRatio)));
+            cropY = Math.Max(0, (sourceHeight - targetHeight) / 2);
+            if (cropY + targetHeight > sourceHeight)
+            {
+                targetHeight = sourceHeight - cropY;
+            }
+        }
+
+        return new SKRect(cropX, cropY, cropX + targetWidth, cropY + targetHeight);
     }
 
     private static List<string> ResolveActiveMediaBadgeKeys(ExtractedMediaInfo info, PluginConfiguration config)
@@ -647,13 +661,11 @@ public static class ImageCompositor
         }
         else
         {
-            // Add resolution separately if active
             if (resPrefix is not null)
             {
                 keys.Add(resPrefix == "480p" ? "sd" : resPrefix);
             }
 
-            // Add HDR separately if active
             if (hdrActive)
             {
                 if (isDv)

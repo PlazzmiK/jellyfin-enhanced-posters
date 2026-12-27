@@ -318,7 +318,7 @@
                             </div>
                             <div>
                                 <div class="pe-brand-title">Enhanced Posters</div>
-                                <span class="pe-brand-badge">v1.4.2.0</span>
+                                <span class="pe-brand-badge" id="lblPluginVersion">Loading...</span>
                             </div>
                         </div>
 
@@ -750,36 +750,28 @@
                                                     <option value="Vertical">Vertical</option>
                                                 </select>
                                             </div>
+                                            <div class="inputContainer">
+                                                <label class="inputLabel" for="txtMediaSpacing">Badge Spacing (Non-Pill px)</label>
+                                                <input is="emby-input" type="number" id="txtMediaSpacing" min="0" max="60" step="1" value="8" />
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
 
-                                <!-- Sticky Live Poster Preview -->
-                                <div style="width: 250px; flex-shrink: 0;">
+                                <!-- Sticky Live Poster Preview (Real SkiaSharp Server-Side Render) -->
+                                <div style="width: 270px; flex-shrink: 0;">
                                     <div class="pe-card" style="position: sticky; top: 20px; text-align: center;">
-                                        <div style="font-size: 13px; font-weight: 700; color: #38bdf8; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 10px;">Live Preview</div>
-                                        <div id="previewCardContainer" style="position: relative; width: 180px; height: 270px; margin: 0 auto; background: #0f172a; border-radius: 8px; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.6); border: 1px solid rgba(255,255,255,0.15);">
-                                            <div style="position: absolute; inset: 0; background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);"></div>
-                                            <div style="position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%); color: rgba(255,255,255,0.25); font-size: 12px; font-weight: bold; pointer-events: none;">POSTER</div>
-
-                                            <div id="previewMediaPill" style="position: absolute; bottom: 8px; left: 8px; display: flex; align-items: center; z-index: 10;">
-                                                <div id="preview4k" style="padding: 2px 4px; font-weight: 900; font-size: 8px; border-radius: 3px; background: #fff; color: #000; margin-right: 4px;">4K</div>
-                                                <div id="previewDv" style="padding: 2px 4px; font-weight: 900; font-size: 8px; border-radius: 3px; background: #000; color: #fff; border: 1px solid rgba(255,255,255,0.3); margin-right: 4px;">DO DV</div>
-                                                <div id="previewHdr" style="padding: 2px 4px; font-weight: 900; font-size: 8px; border-radius: 3px; background: #00a4dc; color: #fff; margin-right: 4px;">HDR10</div>
-                                                <div id="previewAtmos" style="padding: 2px 4px; font-weight: 900; font-size: 8px; border-radius: 3px; background: #fff; color: #000; margin-right: 4px;">ATMOS</div>
-                                                <div id="preview3D" style="padding: 2px 4px; font-weight: 900; font-size: 8px; border-radius: 3px; background: #e23133; color: #fff; margin-right: 4px;">3D</div>
-                                                <div id="previewImax" style="padding: 2px 4px; font-weight: 900; font-size: 8px; border-radius: 3px; background: #00a4dc; color: #fff;">IMAX</div>
-                                            </div>
-
-                                            <div id="previewSeparate3D" style="position: absolute; top: 8px; left: 8px; z-index: 10; display: none;">
-                                                <div style="padding: 2px 4px; font-weight: 900; font-size: 8px; border-radius: 3px; background: #e23133; color: #fff;">3D</div>
-                                            </div>
-                                            <div id="previewSeparateEdition" style="position: absolute; top: 8px; right: 8px; z-index: 10; display: none;">
-                                                <div style="padding: 2px 4px; font-weight: 900; font-size: 8px; border-radius: 3px; background: #00a4dc; color: #fff;">IMAX</div>
-                                            </div>
-                                            <div id="previewRatingPill" style="position: absolute; bottom: 8px; right: 8px; background: #f5c518; color: #000; font-weight: 900; font-size: 9px; padding: 2px 6px; border-radius: 4px; z-index: 10;">8.6</div>
+                                        <div style="font-size: 13px; font-weight: 700; color: #38bdf8; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 10px;">Live SkiaSharp Preview</div>
+                                        <div class="selectContainer" style="margin-bottom: 10px; text-align: left;">
+                                            <select is="emby-select" id="selectPreviewItem" class="emby-select" style="font-size: 12px; width: 100%;">
+                                                <option value="">Stylized Sample Poster</option>
+                                            </select>
                                         </div>
-                                        <div style="font-size: 11px; color: #8899a6; margin-top: 10px;">Updates live as you tweak settings</div>
+                                        <div id="previewCardContainer" style="position: relative; width: 210px; height: 315px; margin: 0 auto; background: #0f172a; border-radius: 8px; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.6); border: 1px solid rgba(255,255,255,0.15);">
+                                            <img id="imgLivePreview" alt="Live Poster Preview" style="width: 100%; height: 100%; object-fit: contain; display: block;" />
+                                            <div id="previewLoadingOverlay" style="position: absolute; inset: 0; background: rgba(15, 23, 42, 0.55); display: none; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: #38bdf8;">Rendering...</div>
+                                        </div>
+                                        <div id="previewStatusNote" style="font-size: 11px; color: #8899a6; margin-top: 10px;">Rendered live by SkiaSharp</div>
                                     </div>
                                 </div>
                             </div>
@@ -865,7 +857,7 @@
                         <div id="tabCustomBadges" class="pe-tab-pane">
                             <div class="pe-panel-header">
                                 <h1 class="pe-panel-title">Custom Badges</h1>
-                                <p class="pe-panel-subtitle">Upload custom PNG, WebP, or SVG images to replace default badge assets.</p>
+                                <p class="pe-panel-subtitle">Upload custom PNG, WebP, or JPEG images to replace default badge assets.</p>
                             </div>
 
                             <div class="pe-card">
@@ -979,13 +971,39 @@
                                 </div>
                             </div>
 
+                            <!-- Library Scope & Automation -->
+                            <div class="pe-card">
+                                <h2 class="pe-card-title"><span>📚</span> Library Scope &amp; Automation</h2>
+                                <div class="checkboxContainer checkboxContainer-withDescription">
+                                    <label>
+                                        <input is="emby-checkbox" type="checkbox" id="chkAutoEnhanceOnLibraryImport" />
+                                        <span><strong>Auto-enhance newly imported movies &amp; shows</strong></span>
+                                    </label>
+                                    <div class="fieldDescription checkboxFieldDescription">
+                                        Automatically applies badges shortly after new items are added or updated in Jellyfin (15-second debounce so metadata fetchers finish first).
+                                    </div>
+                                </div>
+
+                                <div style="margin-top: 16px;">
+                                    <label class="inputLabel" style="display: block; margin-bottom: 6px;">Included Libraries</label>
+                                    <div class="fieldDescription" style="margin-bottom: 10px;">
+                                        Select specific libraries to process, or leave all unchecked to include every Movie and TV Show library.
+                                    </div>
+                                    <div id="libraryFilterContainer" style="display: flex; gap: 16px; flex-wrap: wrap;">
+                                        <span style="font-size: 12px; color: #94a3b8;">Loading libraries...</span>
+                                    </div>
+                                </div>
+                            </div>
+
                             <!-- Theme Pack -->
                             <div class="pe-card">
                                 <h2 class="pe-card-title"><span>📦</span> Theme Pack</h2>
-                                <div class="inputContainer" style="max-width: 320px;">
-                                    <label class="inputLabel" for="txtTheme">Theme Subfolder</label>
-                                    <input is="emby-input" type="text" id="txtTheme" value="default" />
-                                    <div class="fieldDescription">Subfolder in /EnhancedPosters/themes/ (default: default).</div>
+                                <div class="selectContainer" style="max-width: 320px;">
+                                    <label class="selectLabel" for="selectTheme">Theme Folder</label>
+                                    <select is="emby-select" id="selectTheme" class="emby-select">
+                                        <option value="default">default</option>
+                                    </select>
+                                    <div class="fieldDescription">Discovered subfolders in /EnhancedPosters/themes/ (default: default).</div>
                                 </div>
                             </div>
                         </div>
@@ -999,7 +1017,23 @@
                 var pluginId = "e2a4f610-705b-4c59-bfcb-96d54238e88e";
                 var customBadgesData = {};
                 var ratingTiersData = [];
+                var selectedLibraryIds = [];
+                var availableLibraries = [];
                 var taskPollInterval = null;
+                var pageInitialized = false;
+                var previewDebounceTimer = null;
+                var previewAbortController = null;
+                var currentPreviewObjectUrl = null;
+
+                function parseFloatOr(raw, fallback) {
+                    var parsed = parseFloat(raw);
+                    return Number.isFinite(parsed) ? parsed : fallback;
+                }
+
+                function parseIntOr(raw, fallback) {
+                    var parsed = parseInt(raw, 10);
+                    return Number.isFinite(parsed) ? parsed : fallback;
+                }
 
                 var default5Tiers = [
                     { minScore: 0.0, maxScore: 4.9, color: "#E23133", name: "Poor" },
@@ -1249,7 +1283,7 @@
 
                         var fileInput = document.createElement("input");
                         fileInput.type = "file";
-                        fileInput.accept = "image/png,image/webp,image/svg+xml";
+                        fileInput.accept = "image/png,image/webp,image/jpeg";
                         fileInput.style.display = "none";
 
                         fileInput.addEventListener("change", function (e) {
@@ -1291,176 +1325,265 @@
                     });
                 }
 
-                function hexToRgba(hex, alpha) {
-                    hex = (hex || "#000000").replace("#", "");
-                    if (hex.length === 3) hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
-                    var r = parseInt(hex.substring(0, 2), 16) || 0;
-                    var g = parseInt(hex.substring(2, 4), 16) || 0;
-                    var b = parseInt(hex.substring(4, 6), 16) || 0;
-                    return "rgba(" + r + "," + g + "," + b + "," + alpha + ")";
+                function renderLibraryFilter() {
+                    var container = document.getElementById("libraryFilterContainer");
+                    if (!container) return;
+                    container.innerHTML = "";
+
+                    if (!availableLibraries || availableLibraries.length === 0) {
+                        container.innerHTML = '<span style="font-size: 12px; color: #94a3b8;">All Movie &amp; TV libraries will be processed.</span>';
+                        return;
+                    }
+
+                    availableLibraries.forEach(function (lib) {
+                        var label = document.createElement("label");
+                        label.style.display = "flex";
+                        label.style.alignItems = "center";
+                        label.style.gap = "6px";
+                        label.style.cursor = "pointer";
+
+                        var checkbox = document.createElement("input");
+                        checkbox.setAttribute("is", "emby-checkbox");
+                        checkbox.type = "checkbox";
+                        checkbox.className = "pe-library-checkbox";
+                        checkbox.value = lib.Id || lib.id;
+                        checkbox.checked = selectedLibraryIds.indexOf(checkbox.value) !== -1;
+
+                        var text = document.createElement("span");
+                        text.textContent = (lib.Name || lib.name) + " (" + (lib.CollectionType || lib.collectionType || "mixed") + ")";
+
+                        label.appendChild(checkbox);
+                        label.appendChild(text);
+                        container.appendChild(label);
+                    });
+                }
+
+                function populateThemesDropdown(themes, currentTheme) {
+                    var select = document.getElementById("selectTheme");
+                    if (!select) return;
+                    var list = Array.isArray(themes) && themes.length > 0 ? themes.slice() : ["default"];
+                    if (currentTheme && list.indexOf(currentTheme) === -1) {
+                        list.push(currentTheme);
+                    }
+                    select.innerHTML = "";
+                    list.forEach(function (t) {
+                        var opt = document.createElement("option");
+                        opt.value = t;
+                        opt.textContent = t;
+                        select.appendChild(opt);
+                    });
+                    select.value = currentTheme || "default";
+                }
+
+                function populateSampleItemsDropdown(items) {
+                    var select = document.getElementById("selectPreviewItem");
+                    if (!select) return;
+                    var previous = select.value;
+                    select.innerHTML = '<option value="">Stylized Sample Poster</option>';
+                    if (Array.isArray(items)) {
+                        items.forEach(function (item) {
+                            var opt = document.createElement("option");
+                            opt.value = item.Id || item.id;
+                            var yr = item.Year || item.year;
+                            var name = item.Name || item.name;
+                            var type = item.Type || item.type;
+                            opt.textContent = name + (yr ? " (" + yr + ")" : "") + (type ? " [" + type + "]" : "");
+                            select.appendChild(opt);
+                        });
+                    }
+                    if (previous) select.value = previous;
+                }
+
+                function buildConfigFromForm(baseConfig) {
+                    var config = baseConfig || {};
+                    config.SaveOriginalBesideMedia = document.getElementById("chkSaveOriginalBesideMedia").checked;
+                    config.AutoCropToPortraitRatio = document.getElementById("chkAutoCropToPortraitRatio").checked;
+                    config.ResizeLowResolutionPosters = document.getElementById("chkResizeLowResolutionPosters").checked;
+                    config.AutoEnhanceOnLibraryImport = document.getElementById("chkAutoEnhanceOnLibraryImport").checked;
+
+                    var resVal = document.getElementById("selectTargetResolution").value;
+                    if (resVal === "2000x3000") {
+                        config.TargetPosterWidth = 2000;
+                        config.TargetPosterHeight = 3000;
+                    } else {
+                        config.TargetPosterWidth = 1000;
+                        config.TargetPosterHeight = 1500;
+                    }
+
+                    config.Source = document.getElementById("selectSource").value;
+                    config.Theme = document.getElementById("selectTheme").value || "default";
+
+                    // Combined Pill (preserve 0 values cleanly)
+                    config.CombineBadgesInPill = document.getElementById("chkCombineBadgesInPill").checked;
+                    config.PillBackgroundColor = document.getElementById("colPillBackground").value;
+                    config.PillBackgroundOpacity = parseFloatOr(document.getElementById("rngPillOpacity").value, 0.65);
+                    config.PillCornerRadius = parseFloatOr(document.getElementById("txtPillCornerRadius").value, 10);
+                    config.PillPaddingX = parseFloatOr(document.getElementById("txtPillPaddingX").value, 14);
+                    config.PillPaddingY = parseFloatOr(document.getElementById("txtPillPaddingY").value, 10);
+                    config.PillItemSpacing = parseFloatOr(document.getElementById("txtPillItemSpacing").value, 14);
+
+                    // Media
+                    var mediaEnabled = document.getElementById("chkShowMediaBadges").checked;
+                    config.ShowResolutionBadges = mediaEnabled;
+                    config.ShowVideoRangeBadges = mediaEnabled;
+                    config.Show4K = document.getElementById("chkShow4K").checked;
+                    config.Show1080p = document.getElementById("chkShow1080p").checked;
+                    config.Show720p = document.getElementById("chkShow720p").checked;
+                    config.ShowSD = document.getElementById("chkShowSD").checked;
+
+                    config.ShowDolbyVision = document.getElementById("chkShowDolbyVision").checked;
+                    config.ShowHdr10Plus = document.getElementById("chkShowHdr10Plus").checked;
+                    config.ShowHdr10 = document.getElementById("chkShowHdr10").checked;
+                    config.ShowHdr = document.getElementById("chkShowHdr").checked;
+                    config.ShowHlg = document.getElementById("chkShowHlg").checked;
+
+                    config.ShowAudioBadges = document.getElementById("chkShowAudioBadges").checked;
+                    config.ShowDolbyAtmos = document.getElementById("chkShowDolbyAtmos").checked;
+                    config.ShowTrueHd = document.getElementById("chkShowTrueHd").checked;
+                    config.ShowDtsX = document.getElementById("chkShowDtsX").checked;
+                    config.ShowDtsHdMa = document.getElementById("chkShowDtsHdMa").checked;
+                    config.ShowFlac = document.getElementById("chkShowFlac").checked;
+                    config.PreferCombinedResolutionAndHdrBadges = document.getElementById("chkPreferCombinedResolutionAndHdrBadges").checked;
+                    config.PreferCombinedAudioBadges = document.getElementById("chkPreferCombinedAudioBadges").checked;
+
+                    config.MediaBadgesAnchor = document.getElementById("selectMediaAnchor").value;
+                    config.MediaBadgesOffsetX = parseIntOr(document.getElementById("txtMediaOffsetX").value, 24);
+                    config.MediaBadgesOffsetY = parseIntOr(document.getElementById("txtMediaOffsetY").value, 24);
+                    config.MediaBadgesScalePercent = parseFloatOr(document.getElementById("txtMediaScale").value, 4.5);
+                    config.MediaBadgesSpacing = parseIntOr(document.getElementById("txtMediaSpacing").value, 8);
+                    config.MediaBadgesDirection = document.getElementById("selectMediaDirection").value;
+
+                    // Edition
+                    config.ShowEditionBadges = document.getElementById("chkShowEditionBadges").checked;
+                    config.ShowImax = document.getElementById("chkShowImax").checked;
+                    config.ShowExtended = document.getElementById("chkShowExtended").checked;
+                    config.ShowDirectorsCut = document.getElementById("chkShowDirectorsCut").checked;
+                    config.ShowTheatrical = document.getElementById("chkShowTheatrical").checked;
+                    config.ShowUnrated = document.getElementById("chkShowUnrated").checked;
+                    config.ShowSpecialEdition = document.getElementById("chkShowSpecialEdition").checked;
+                    config.ShowRemastered = document.getElementById("chkShowRemastered").checked;
+
+                    config.EditionBadgesAnchor = document.getElementById("selectEditionAnchor").value;
+                    config.EditionBadgesOffsetX = parseIntOr(document.getElementById("txtEditionOffsetX").value, 24);
+                    config.EditionBadgesOffsetY = parseIntOr(document.getElementById("txtEditionOffsetY").value, 24);
+                    config.EditionBadgesScalePercent = parseFloatOr(document.getElementById("txtEditionScale").value, 4.5);
+
+                    // 3D
+                    config.Show3DBadge = document.getElementById("chkShow3DBadge").checked;
+                    config.ThreeDBadgeAnchor = document.getElementById("selectThreeDAnchor").value;
+                    config.ThreeDOffsetX = parseIntOr(document.getElementById("txtThreeDOffsetX").value, 24);
+                    config.ThreeDOffsetY = parseIntOr(document.getElementById("txtThreeDOffsetY").value, 24);
+                    config.ThreeDScalePercent = parseFloatOr(document.getElementById("txtThreeDScale").value, 4.5);
+
+                    // Rating Placement & Score
+                    config.ShowRatingBadge = document.getElementById("chkShowRatingBadge").checked;
+                    config.RatingBadgeAnchor = document.getElementById("selectRatingAnchor").value;
+                    config.RatingBadgeOffsetX = parseIntOr(document.getElementById("txtRatingOffsetX").value, 24);
+                    config.RatingBadgeOffsetY = parseIntOr(document.getElementById("txtRatingOffsetY").value, 24);
+                    config.RatingBadgeScalePercent = parseFloatOr(document.getElementById("txtRatingScale").value, 4.5);
+
+                    config.RatingSource = document.getElementById("selectRatingSource").value;
+                    config.RatingColorMode = document.getElementById("selectRatingColorMode").value;
+                    config.RatingFixedColor = document.getElementById("colRatingFixed").value;
+                    config.RatingTextColor = document.getElementById("colRatingText").value;
+
+                    config.UseGlobalCornerRadiusForRating = document.getElementById("chkUseGlobalCornerRadiusForRating").checked;
+                    config.RatingCornerRadius = parseFloatOr(document.getElementById("txtRatingCornerRadius").value, 6);
+                    config.RatingPaddingX = parseFloatOr(document.getElementById("txtRatingPaddingX").value, 8);
+
+                    // Dynamic Tiers
+                    config.RatingTiers = [];
+                    ratingTiersData.forEach(function (t) {
+                        config.RatingTiers.push({
+                            MinScore: parseFloatOr(t.minScore, 0),
+                            MaxScore: parseFloatOr(t.maxScore, 10),
+                            Color: t.color || "#5BC4F0",
+                            Name: t.name || ""
+                        });
+                    });
+
+                    // Custom Badges
+                    config.CustomBadges = [];
+                    Object.keys(customBadgesData).forEach(function (k) {
+                        config.CustomBadges.push({ Key: k, Data: customBadgesData[k] });
+                    });
+
+                    // Enabled Libraries
+                    config.EnabledLibraryIds = [];
+                    document.querySelectorAll("#libraryFilterContainer .pe-library-checkbox:checked").forEach(function (cb) {
+                        if (cb.value) config.EnabledLibraryIds.push(cb.value);
+                    });
+
+                    return config;
                 }
 
                 function updatePreview() {
-                    var mediaPill = document.getElementById("previewMediaPill");
-                    var preview4k = document.getElementById("preview4k");
-                    var previewDv = document.getElementById("previewDv");
-                    var previewHdr = document.getElementById("previewHdr");
-                    var previewAtmos = document.getElementById("previewAtmos");
-                    var preview3D = document.getElementById("preview3D");
-                    var previewImax = document.getElementById("previewImax");
+                    var pillOpacity = parseFloatOr(document.getElementById("rngPillOpacity").value, 0.65);
+                    var lblOpacity = document.getElementById("lblPillOpacity");
+                    if (lblOpacity) lblOpacity.textContent = Math.round(pillOpacity * 100) + "%";
 
-                    var separate3D = document.getElementById("previewSeparate3D");
-                    var separateEdition = document.getElementById("previewSeparateEdition");
-                    var ratingPill = document.getElementById("previewRatingPill");
-
-                    var showMedia = document.getElementById("chkShowMediaBadges").checked;
-                    var showRating = document.getElementById("chkShowRatingBadge").checked;
-                    var show3D = document.getElementById("chkShow3DBadge").checked;
-                    var showEdition = document.getElementById("chkShowEditionBadges").checked;
-                    var showImax = document.getElementById("chkShowImax").checked;
-
-                    var combinePill = document.getElementById("chkCombineBadgesInPill").checked;
-                    var pillBg = document.getElementById("colPillBackground").value || "#000000";
-                    var pillOpacity = parseFloat(document.getElementById("rngPillOpacity").value || 0.65);
-                    document.getElementById("lblPillOpacity").textContent = Math.round(pillOpacity * 100) + "%";
-
-                    var pillRadius = parseInt(document.getElementById("txtPillCornerRadius").value || 10, 10) + "px";
-                    var pillPadX = parseInt(document.getElementById("txtPillPaddingX").value || 14, 10) + "px";
-                    var pillPadY = parseInt(document.getElementById("txtPillPaddingY").value || 10, 10) + "px";
-                    var pillGap = parseInt(document.getElementById("txtPillItemSpacing").value || 14, 10) + "px";
-
-                    var mediaAnchor = document.getElementById("selectMediaAnchor").value;
-                    var threeDAnchor = document.getElementById("selectThreeDAnchor").value;
-                    var editionAnchor = document.getElementById("selectEditionAnchor").value;
-                    var ratingAnchor = document.getElementById("selectRatingAnchor").value;
-
-                    // Toggle corner radius input visibility based on inherit checkbox
                     var inheritRadius = document.getElementById("chkUseGlobalCornerRadiusForRating").checked;
                     var customRadiusGroup = document.getElementById("customRadiusGroup");
                     if (customRadiusGroup) {
                         customRadiusGroup.style.display = inheritRadius ? "none" : "block";
                     }
 
-                    // Visibility toggles
-                    var comboResHdr = document.getElementById("chkPreferCombinedResolutionAndHdrBadges").checked;
-                    var comboAudio = document.getElementById("chkPreferCombinedAudioBadges").checked;
+                    if (!window.ApiClient) return;
 
-                    var show4k = showMedia && document.getElementById("chkShow4K").checked;
-                    var showDv = showMedia && document.getElementById("chkShowDolbyVision").checked;
-                    var showHdr = showMedia && document.getElementById("chkShowHdr10").checked;
-                    var showAtmos = showMedia && document.getElementById("chkShowAudioBadges").checked && document.getElementById("chkShowDolbyAtmos").checked;
-                    var showTrueHd = showMedia && document.getElementById("chkShowAudioBadges").checked && document.getElementById("chkShowTrueHd").checked;
-
-                    if (comboResHdr && show4k && showDv) {
-                        preview4k.textContent = "4K DV";
-                        preview4k.style.display = "inline-block";
-                        previewDv.style.display = "none";
-                        previewHdr.style.display = "none";
-                    } else if (comboResHdr && show4k && showHdr) {
-                        preview4k.textContent = "4K HDR";
-                        preview4k.style.display = "inline-block";
-                        previewDv.style.display = "none";
-                        previewHdr.style.display = "none";
-                    } else {
-                        preview4k.textContent = "4K";
-                        preview4k.style.display = show4k ? "inline-block" : "none";
-                        previewDv.style.display = showDv ? "inline-block" : "none";
-                        previewHdr.style.display = showHdr ? "inline-block" : "none";
+                    if (previewDebounceTimer) {
+                        clearTimeout(previewDebounceTimer);
                     }
 
-                    if (comboAudio && showAtmos && showTrueHd) {
-                        previewAtmos.textContent = "TRUEHD ATMOS";
-                        previewAtmos.style.display = "inline-block";
-                    } else {
-                        previewAtmos.textContent = "ATMOS";
-                        previewAtmos.style.display = showAtmos ? "inline-block" : "none";
-                    }
-
-                    if (combinePill) {
-                        mediaPill.style.display = showMedia ? "flex" : "none";
-                        mediaPill.style.background = hexToRgba(pillBg, pillOpacity);
-                        mediaPill.style.borderRadius = pillRadius;
-                        mediaPill.style.padding = pillPadY + " " + pillPadX;
-                        mediaPill.style.gap = pillGap;
-
-                        preview3D.style.display = show3D && (threeDAnchor === mediaAnchor) ? "inline-block" : "none";
-                        previewImax.style.display = showEdition && showImax && (editionAnchor === mediaAnchor) ? "inline-block" : "none";
-
-                        separate3D.style.display = show3D && (threeDAnchor !== mediaAnchor) ? "block" : "none";
-                        separate3D.style.background = hexToRgba(pillBg, pillOpacity);
-                        separate3D.style.borderRadius = pillRadius;
-                        separate3D.style.padding = pillPadY + " " + pillPadX;
-
-                        separateEdition.style.display = showEdition && showImax && (editionAnchor !== mediaAnchor) ? "block" : "none";
-                        separateEdition.style.background = hexToRgba(pillBg, pillOpacity);
-                        separateEdition.style.borderRadius = pillRadius;
-                        separateEdition.style.padding = pillPadY + " " + pillPadX;
-                    } else {
-                        mediaPill.style.display = showMedia ? "flex" : "none";
-                        mediaPill.style.background = "transparent";
-                        mediaPill.style.padding = "0";
-                        mediaPill.style.gap = pillGap;
-
-                        preview3D.style.display = "none";
-                        previewImax.style.display = "none";
-                        separate3D.style.display = show3D ? "block" : "none";
-                        separate3D.style.background = "transparent";
-                        separate3D.style.padding = "0";
-                        separateEdition.style.display = showEdition && showImax ? "block" : "none";
-                        separateEdition.style.background = "transparent";
-                        separateEdition.style.padding = "0";
-                    }
-
-                    positionElement(mediaPill, mediaAnchor, 8, 8);
-                    positionElement(separate3D, threeDAnchor, 8, 8);
-                    positionElement(separateEdition, editionAnchor, 8, 8);
-
-                    // Rating Pill Color & Style
-                    if (showRating) {
-                        ratingPill.style.display = "block";
-                        var ratingColorMode = document.getElementById("selectRatingColorMode").value;
-                        var ratingScore = 8.6;
-                        var finalColor = "#5BC4F0";
-
-                        if (ratingColorMode === "FixedColor") {
-                            finalColor = document.getElementById("colRatingFixed").value || "#F5C518";
-                        } else if (ratingTiersData.length > 0) {
-                            for (var t = 0; t < ratingTiersData.length; t++) {
-                                var tr = ratingTiersData[t];
-                                if (ratingScore >= tr.minScore && ratingScore <= tr.maxScore) {
-                                    finalColor = tr.color;
-                                    break;
-                                }
-                            }
-                        }
-
-                        ratingPill.style.background = finalColor;
-                        ratingPill.style.color = document.getElementById("colRatingText").value || "#000000";
-                        var effectiveRatingRadius = inheritRadius ? pillRadius : (parseInt(document.getElementById("txtRatingCornerRadius").value || 6, 10) + "px");
-                        ratingPill.style.borderRadius = effectiveRatingRadius;
-
-                        positionElement(ratingPill, ratingAnchor, 8, 8);
-                    } else {
-                        ratingPill.style.display = "none";
-                    }
+                    previewDebounceTimer = setTimeout(function () {
+                        requestLivePreview();
+                    }, 220);
                 }
 
-                function positionElement(elem, anchor, offX, offY) {
-                    if (!elem) return;
-                    offX = offX + "px";
-                    offY = offY + "px";
-                    elem.style.top = "";
-                    elem.style.bottom = "";
-                    elem.style.left = "";
-                    elem.style.right = "";
+                function requestLivePreview() {
+                    if (!window.ApiClient) return;
 
-                    if (anchor.indexOf("Bottom") !== -1) elem.style.bottom = offY;
-                    else if (anchor.indexOf("Top") !== -1) elem.style.top = offY;
-                    else elem.style.top = "45%";
+                    if (previewAbortController) {
+                        previewAbortController.abort();
+                    }
+                    previewAbortController = new AbortController();
 
-                    if (anchor.indexOf("Left") !== -1) elem.style.left = offX;
-                    else if (anchor.indexOf("Right") !== -1) elem.style.right = offX;
-                    else elem.style.left = "35%";
+                    var overlay = document.getElementById("previewLoadingOverlay");
+                    var note = document.getElementById("previewStatusNote");
+                    if (overlay) overlay.style.display = "flex";
+
+                    var itemSelect = document.getElementById("selectPreviewItem");
+                    var itemId = itemSelect ? itemSelect.value : "";
+                    var endpoint = "EnhancedPosters/Preview" + (itemId ? "?itemId=" + encodeURIComponent(itemId) : "");
+                    var url = ApiClient.getUrl(endpoint);
+                    var payload = buildConfigFromForm({});
+
+                    fetch(url, {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "X-Emby-Token": ApiClient.accessToken()
+                        },
+                        body: JSON.stringify(payload),
+                        signal: previewAbortController.signal
+                    }).then(function (resp) {
+                        if (!resp.ok) throw new Error("HTTP " + resp.status);
+                        return resp.blob();
+                    }).then(function (blob) {
+                        var img = document.getElementById("imgLivePreview");
+                        if (img) {
+                            if (currentPreviewObjectUrl) {
+                                URL.revokeObjectURL(currentPreviewObjectUrl);
+                            }
+                            currentPreviewObjectUrl = URL.createObjectURL(blob);
+                            img.src = currentPreviewObjectUrl;
+                        }
+                        if (note) note.textContent = "Rendered live by SkiaSharp";
+                    }).catch(function (err) {
+                        if (err && err.name === "AbortError") return;
+                        if (note) note.textContent = "Preview unavailable (" + (err ? err.message : "error") + ")";
+                    }).finally(function () {
+                        if (overlay) overlay.style.display = "none";
+                    });
                 }
 
                 // Task Runner API Logic
@@ -1595,10 +1718,14 @@
 
                 document.getElementById("EnhancedPostersConfigPage").addEventListener("pageshow", function () {
                     Dashboard.showLoadingMsg();
-                    setupTabs();
-                    setupAnchorGrids();
-                    setupTierButtons();
-                    setupTaskRunner();
+
+                    if (!pageInitialized) {
+                        pageInitialized = true;
+                        setupTabs();
+                        setupAnchorGrids();
+                        setupTierButtons();
+                        setupTaskRunner();
+                    }
 
                     function getCfg(cfg, pKey, cKey, def) {
                         if (cfg[pKey] !== undefined && cfg[pKey] !== null) return cfg[pKey];
@@ -1606,16 +1733,40 @@
                         return def;
                     }
 
-                    ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                    var infoPromise = fetch(ApiClient.getUrl("EnhancedPosters/Info"), {
+                        headers: { "X-Emby-Token": ApiClient.accessToken() }
+                    }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+
+                    Promise.all([ApiClient.getPluginConfiguration(pluginId), infoPromise]).then(function (results) {
+                        var config = results[0];
+                        var info = results[1];
+
                         document.getElementById("chkSaveOriginalBesideMedia").checked = getCfg(config, "SaveOriginalBesideMedia", "saveOriginalBesideMedia", true);
                         document.getElementById("chkAutoCropToPortraitRatio").checked = getCfg(config, "AutoCropToPortraitRatio", "autoCropToPortraitRatio", true);
                         document.getElementById("chkResizeLowResolutionPosters").checked = getCfg(config, "ResizeLowResolutionPosters", "resizeLowResolutionPosters", true);
+                        document.getElementById("chkAutoEnhanceOnLibraryImport").checked = getCfg(config, "AutoEnhanceOnLibraryImport", "autoEnhanceOnLibraryImport", false);
 
                         var targetW = getCfg(config, "TargetPosterWidth", "targetPosterWidth", 1000);
                         document.getElementById("selectTargetResolution").value = targetW >= 2000 ? "2000x3000" : "1000x1500";
 
                         document.getElementById("selectSource").value = getCfg(config, "Source", "source", "LocalFirst");
-                        document.getElementById("txtTheme").value = getCfg(config, "Theme", "theme", "default");
+                        var currentTheme = getCfg(config, "Theme", "theme", "default");
+
+                        selectedLibraryIds = getCfg(config, "EnabledLibraryIds", "enabledLibraryIds", []) || [];
+
+                        if (info) {
+                            var verBadge = document.getElementById("lblPluginVersion");
+                            if (verBadge && (info.Version || info.version)) {
+                                verBadge.textContent = "v" + (info.Version || info.version);
+                            }
+                            populateThemesDropdown(info.Themes || info.themes, currentTheme);
+                            availableLibraries = info.Libraries || info.libraries || [];
+                            populateSampleItemsDropdown(info.SampleItems || info.sampleItems || []);
+                        } else {
+                            populateThemesDropdown(["default"], currentTheme);
+                            availableLibraries = [];
+                        }
+                        renderLibraryFilter();
 
                         // Combined Pill
                         document.getElementById("chkCombineBadgesInPill").checked = getCfg(config, "CombineBadgesInPill", "combineBadgesInPill", true);
@@ -1654,6 +1805,7 @@
                         document.getElementById("txtMediaOffsetX").value = getCfg(config, "MediaBadgesOffsetX", "mediaBadgesOffsetX", 24);
                         document.getElementById("txtMediaOffsetY").value = getCfg(config, "MediaBadgesOffsetY", "mediaBadgesOffsetY", 24);
                         document.getElementById("txtMediaScale").value = getCfg(config, "MediaBadgesScalePercent", "mediaBadgesScalePercent", 4.5);
+                        document.getElementById("txtMediaSpacing").value = getCfg(config, "MediaBadgesSpacing", "mediaBadgesSpacing", 8);
                         document.getElementById("selectMediaDirection").value = getCfg(config, "MediaBadgesDirection", "mediaBadgesDirection", "Horizontal");
 
                         // Edition Badges
@@ -1742,115 +1894,7 @@
                     Dashboard.showLoadingMsg();
 
                     ApiClient.getPluginConfiguration(pluginId).then(function (config) {
-                        config.SaveOriginalBesideMedia = document.getElementById("chkSaveOriginalBesideMedia").checked;
-                        config.AutoCropToPortraitRatio = document.getElementById("chkAutoCropToPortraitRatio").checked;
-                        config.ResizeLowResolutionPosters = document.getElementById("chkResizeLowResolutionPosters").checked;
-
-                        var resVal = document.getElementById("selectTargetResolution").value;
-                        if (resVal === "2000x3000") {
-                            config.TargetPosterWidth = 2000;
-                            config.TargetPosterHeight = 3000;
-                        } else {
-                            config.TargetPosterWidth = 1000;
-                            config.TargetPosterHeight = 1500;
-                        }
-
-                        config.Source = document.getElementById("selectSource").value;
-                        config.Theme = document.getElementById("txtTheme").value;
-
-                        // Combined Pill
-                        config.CombineBadgesInPill = document.getElementById("chkCombineBadgesInPill").checked;
-                        config.PillBackgroundColor = document.getElementById("colPillBackground").value;
-                        config.PillBackgroundOpacity = parseFloat(document.getElementById("rngPillOpacity").value || 0.78);
-                        config.PillCornerRadius = parseFloat(document.getElementById("txtPillCornerRadius").value || 8);
-                        config.PillPaddingX = parseFloat(document.getElementById("txtPillPaddingX").value || 10);
-                        config.PillPaddingY = parseFloat(document.getElementById("txtPillPaddingY").value || 4);
-                        config.PillItemSpacing = parseFloat(document.getElementById("txtPillItemSpacing").value || 8);
-
-                        // Media
-                        var mediaEnabled = document.getElementById("chkShowMediaBadges").checked;
-                        config.ShowResolutionBadges = mediaEnabled;
-                        config.ShowVideoRangeBadges = mediaEnabled;
-                        config.Show4K = document.getElementById("chkShow4K").checked;
-                        config.Show1080p = document.getElementById("chkShow1080p").checked;
-                        config.Show720p = document.getElementById("chkShow720p").checked;
-                        config.ShowSD = document.getElementById("chkShowSD").checked;
-
-                        config.ShowDolbyVision = document.getElementById("chkShowDolbyVision").checked;
-                        config.ShowHdr10Plus = document.getElementById("chkShowHdr10Plus").checked;
-                        config.ShowHdr10 = document.getElementById("chkShowHdr10").checked;
-                        config.ShowHdr = document.getElementById("chkShowHdr").checked;
-                        config.ShowHlg = document.getElementById("chkShowHlg").checked;
-
-                        config.ShowAudioBadges = document.getElementById("chkShowAudioBadges").checked;
-                        config.ShowDolbyAtmos = document.getElementById("chkShowDolbyAtmos").checked;
-                        config.ShowTrueHd = document.getElementById("chkShowTrueHd").checked;
-                        config.ShowDtsX = document.getElementById("chkShowDtsX").checked;
-                        config.ShowDtsHdMa = document.getElementById("chkShowDtsHdMa").checked;
-                        config.ShowFlac = document.getElementById("chkShowFlac").checked;
-                        config.PreferCombinedResolutionAndHdrBadges = document.getElementById("chkPreferCombinedResolutionAndHdrBadges").checked;
-                        config.PreferCombinedAudioBadges = document.getElementById("chkPreferCombinedAudioBadges").checked;
-
-                        config.MediaBadgesAnchor = document.getElementById("selectMediaAnchor").value;
-                        config.MediaBadgesOffsetX = parseInt(document.getElementById("txtMediaOffsetX").value || 24, 10);
-                        config.MediaBadgesOffsetY = parseInt(document.getElementById("txtMediaOffsetY").value || 24, 10);
-                        config.MediaBadgesScalePercent = parseFloat(document.getElementById("txtMediaScale").value || 4.5);
-                        config.MediaBadgesDirection = document.getElementById("selectMediaDirection").value;
-
-                        // Edition
-                        config.ShowEditionBadges = document.getElementById("chkShowEditionBadges").checked;
-                        config.ShowImax = document.getElementById("chkShowImax").checked;
-                        config.ShowExtended = document.getElementById("chkShowExtended").checked;
-                        config.ShowDirectorsCut = document.getElementById("chkShowDirectorsCut").checked;
-                        config.ShowTheatrical = document.getElementById("chkShowTheatrical").checked;
-                        config.ShowUnrated = document.getElementById("chkShowUnrated").checked;
-                        config.ShowSpecialEdition = document.getElementById("chkShowSpecialEdition").checked;
-                        config.ShowRemastered = document.getElementById("chkShowRemastered").checked;
-
-                        config.EditionBadgesAnchor = document.getElementById("selectEditionAnchor").value;
-                        config.EditionBadgesOffsetX = parseInt(document.getElementById("txtEditionOffsetX").value || 24, 10);
-                        config.EditionBadgesOffsetY = parseInt(document.getElementById("txtEditionOffsetY").value || 24, 10);
-                        config.EditionBadgesScalePercent = parseFloat(document.getElementById("txtEditionScale").value || 4.5);
-
-                        // 3D
-                        config.Show3DBadge = document.getElementById("chkShow3DBadge").checked;
-                        config.ThreeDBadgeAnchor = document.getElementById("selectThreeDAnchor").value;
-                        config.ThreeDOffsetX = parseInt(document.getElementById("txtThreeDOffsetX").value || 24, 10);
-                        config.ThreeDOffsetY = parseInt(document.getElementById("txtThreeDOffsetY").value || 24, 10);
-                        config.ThreeDScalePercent = parseFloat(document.getElementById("txtThreeDScale").value || 4.5);
-
-                        // Rating Placement & Score
-                        config.ShowRatingBadge = document.getElementById("chkShowRatingBadge").checked;
-                        config.RatingBadgeAnchor = document.getElementById("selectRatingAnchor").value;
-                        config.RatingBadgeOffsetX = parseInt(document.getElementById("txtRatingOffsetX").value || 24, 10);
-                        config.RatingBadgeOffsetY = parseInt(document.getElementById("txtRatingOffsetY").value || 24, 10);
-                        config.RatingBadgeScalePercent = parseFloat(document.getElementById("txtRatingScale").value || 4.5);
-
-                        config.RatingSource = document.getElementById("selectRatingSource").value;
-                        config.RatingColorMode = document.getElementById("selectRatingColorMode").value;
-                        config.RatingFixedColor = document.getElementById("colRatingFixed").value;
-                        config.RatingTextColor = document.getElementById("colRatingText").value;
-
-                        config.UseGlobalCornerRadiusForRating = document.getElementById("chkUseGlobalCornerRadiusForRating").checked;
-                        config.RatingCornerRadius = parseFloat(document.getElementById("txtRatingCornerRadius").value || 6);
-                        config.RatingPaddingX = parseFloat(document.getElementById("txtRatingPaddingX").value || 8);
-
-                        // Save Dynamic Tiers
-                        config.RatingTiers = [];
-                        ratingTiersData.forEach(function (t) {
-                            config.RatingTiers.push({
-                                MinScore: parseFloat(t.minScore) || 0,
-                                MaxScore: parseFloat(t.maxScore) || 10,
-                                Color: t.color || "#5BC4F0",
-                                Name: t.name || ""
-                            });
-                        });
-
-                        // Save Custom Badges
-                        config.CustomBadges = [];
-                        Object.keys(customBadgesData).forEach(function (k) {
-                            config.CustomBadges.push({ Key: k, Data: customBadgesData[k] });
-                        });
+                        buildConfigFromForm(config);
 
                         ApiClient.updatePluginConfiguration(pluginId, config).then(function () {
                             Dashboard.processPluginConfigurationUpdateResult();

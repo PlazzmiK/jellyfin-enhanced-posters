@@ -116,6 +116,9 @@ public class PluginConfiguration : BasePluginConfiguration
         PillPaddingX = 14f;
         PillPaddingY = 10f;
         PillItemSpacing = 14f;
+
+        // Automation & Library Scope
+        AutoEnhanceOnLibraryImport = false;
     }
 
     /// <summary>Gets or sets the theme name.</summary>
@@ -346,6 +349,12 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <summary>Gets custom user-uploaded badge image entries (Key and Base64 Data URL).</summary>
     public Collection<CustomBadgeEntry> CustomBadges { get; } = new Collection<CustomBadgeEntry>();
 
+    /// <summary>Gets the optional list of Jellyfin library folder IDs to process. Empty means all Movie and Series libraries.</summary>
+    public Collection<string> EnabledLibraryIds { get; } = new Collection<string>();
+
+    /// <summary>Gets or sets a value indicating whether newly imported movies and series are enhanced automatically.</summary>
+    public bool AutoEnhanceOnLibraryImport { get; set; }
+
     /// <summary>
     /// Gets a custom badge data URI by key, or null if not found.
     /// </summary>
@@ -543,12 +552,13 @@ public class PluginConfiguration : BasePluginConfiguration
             }
         }
 
-        // Custom badges
+        // Custom badges (hash actual content so same-length replacements still invalidate render stamps)
         if (CustomBadges is not null)
         {
             foreach (var b in CustomBadges)
             {
-                sb.Append(b.Key).Append(':').Append(b.Data.Length).Append('|');
+                var dataHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(b.Data ?? string.Empty)));
+                sb.Append(b.Key).Append(':').Append(dataHash).Append('|');
             }
         }
 

@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-27
+
+### Added
+- **Real SkiaSharp Live Preview & REST API (`EnhancedPosters/Info`, `EnhancedPosters/Preview`):** Replaced the CSS mock preview in the dashboard with live server-side SkiaSharp rendering and a library item selector to preview real movies or series with unsaved settings.
+- **Per-Library Filtering:** Added selectable Movie and TV Show library checkboxes in Settings & Tasks (empty processes all libraries).
+- **Auto-Enhance on Library Import:** Added an opt-in, debounced `LibraryEventWatcher` hosted service that automatically enhances newly added or updated movies and series after metadata fetchers finish.
+- **TV Series Media Badges:** Aggregated resolution, HDR, audio, and 3D stream properties from child episodes so series posters display media badges.
+- **Dashboard Improvements:** Added dynamic plugin version display, discovered Theme Folder dropdown, and Non-Pill Badge Spacing (`MediaBadgesSpacing`) control.
+
+### Changed
+- **Rendering & Batch Performance:** Added thread-safe in-memory `SKImage` badge caching in `ThemeAssetManager`, single-pass crop/upscale compositing in `ImageCompositor`, and bounded parallel processing via a shared `PosterProcessingService` with periodic stamp checkpointing.
+- **Cross-Platform Typography:** Replaced per-render `Arial` typeface allocations with a single shared bold sans-serif fallback chain (`Arial` / `DejaVu Sans` / `Liberation Sans` / `Noto Sans` / `Segoe UI`).
+- Removed duplicated root `Assets/Badges/` files from the repository.
+
+### Fixed
+- **Metadata False Positives & Best Track Selection:** Prioritized Jellyfin's structured `VideoRangeType` enum and word-boundary `[GeneratedRegex]` patterns to eliminate Dolby Vision (`DVD`/`Adventure`) and Director's Cut (`DC`) false positives, ignored `{edition-3D}` as a duplicate custom edition, and ranked all audio streams to select the highest-tier codec.
+- **Render Stamp & Backup Reliability:** Included edition, 3D, HDR fallback, and TrueHD+Atmos flags in render stamps, hashed custom badge data content (SHA-256), switched stamp persistence to atomic writes, resolved fallback backup paths and exact MIME types on restore/clean-download, and excluded self-provider results during remote image queries.
+- **Scaling & Dashboard Fixes:** Fixed proportional upscaling when auto-crop is disabled, scaled rating badge corner radius and padding on high-resolution posters, fixed `pageshow` duplicate event listeners and falsy-zero config inputs (`0` px/opacity), and removed unsupported SVG from the custom badge file picker.
+
 ## [1.4.2] - 2026-09-10
 
 ### Added
@@ -99,7 +118,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Interactive configuration dashboard with real-time live preview.
 - One-click restore scheduled task to revert all posters to originals.
 
-[Unreleased]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.3.0...HEAD
+[Unreleased]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.5.0...HEAD
+[1.5.0]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.4.2...1.5.0
+[1.4.2]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.4.1...1.4.2
+[1.4.1]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.4.0...1.4.1
+[1.4.0]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.3.0...1.4.0
 [1.3.0]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.2.0...1.3.0
 [1.2.0]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.1.3...1.2.0
 [1.1.3]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.1.2...1.1.3

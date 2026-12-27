@@ -172,5 +172,67 @@ public class MediaInfoExtractorTests
         Assert.Equal(expectedCodec, detectedCodec);
         Assert.Equal(expectedTrueHdAtmos, hasTrueHd);
     }
+
+    [Theory]
+    [InlineData("DVDRip 1080p", VideoHdrType.None)]
+    [InlineData("Adventure Time DVD", VideoHdrType.None)]
+    [InlineData("Advised SDR", VideoHdrType.None)]
+    [InlineData("[DV HDR10]", VideoHdrType.DolbyVision)]
+    public void DetectHdrType_AvoidsSubstringFalsePositives(string title, VideoHdrType expected)
+    {
+        var stream = new MediaStream { Type = MediaStreamType.Video, Title = title };
+        Assert.Equal(expected, MediaInfoExtractor.DetectHdrType(stream));
+    }
+
+    [Fact]
+    public void DetectHdrDetails_PrefersStructuredVideoRangeTypeEnum()
+    {
+        var stream = new MediaStream
+        {
+            Type = MediaStreamType.Video,
+            DvVersionMajor = 1,
+            DvProfile = 8,
+            DvBlSignalCompatibilityId = 1,
+            RpuPresentFlag = 1,
+            BlPresentFlag = 1,
+            ColorTransfer = "smpte2084",
+            Hdr10PlusPresentFlag = true,
+            Title = "Plain Video"
+        };
+
+        var (hdrType, hasHdr, hasPlus) = MediaInfoExtractor.DetectHdrDetails(stream);
+        Assert.Equal(VideoHdrType.DolbyVision, hdrType);
+        Assert.True(hasHdr);
+        Assert.True(hasPlus);
+    }
+
+    [Theory]
+    [InlineData("DC League of Super-Pets (2022) {tmdb-539681} [Bluray-2160p][HEVC][DV HDR10][TrueHD Atmos 7.1][EN]-GROUP.mkv", EditionType.None, null)]
+    [InlineData("Washington D.C. Documentary (2020) {tmdb-111} [WEBDL-1080p].mkv", EditionType.None, null)]
+    [InlineData("The Director (2019) {tmdb-222} [Bluray-1080p].mkv", EditionType.None, null)]
+    [InlineData("Avatar (2009) {tmdb-19995} {edition-3D} [Bluray-1080p][3D].mkv", EditionType.None, null)]
+    [InlineData("Kingdom of Heaven (2005) {tmdb-1495} {edition-DC} [Bluray-2160p].mkv", EditionType.DirectorsCut, null)]
+    [InlineData("Blade Runner (1982) {tmdb-78} {edition-Final Cut} [Bluray-2160p][HEVC][HDR10][TrueHD Atmos 7.1][EN]-GROUP.mkv", EditionType.FinalCut, null)]
+    public void ParseEdition_HandlesTrashNamingWithoutFalsePositives(string path, EditionType expectedType, string? expectedCustom)
+    {
+        var (edition, custom) = MediaInfoExtractor.ParseEdition(path, string.Empty);
+        Assert.Equal(expectedType, edition);
+        Assert.Equal(expectedCustom, custom);
+    }
+
+    [Fact]
+    public void SelectBestAudioDetails_PicksHighestTierTrackOverFirstTrack()
+    {
+        var streams = new[]
+        {
+            new MediaStream { Type = MediaStreamType.Audio, Title = "Commentary Stereo", Codec = "aac" },
+            new MediaStream { Type = MediaStreamType.Audio, Title = "French 5.1", Codec = "ac3" },
+            new MediaStream { Type = MediaStreamType.Audio, Title = "English TrueHD Atmos 7.1", Codec = "truehd" }
+        };
+
+        var (codec, hasTrueHdAtmos) = MediaInfoExtractor.SelectBestAudioDetails(streams);
+        Assert.Equal(AudioCodecType.DolbyAtmos, codec);
+        Assert.True(hasTrueHdAtmos);
+    }
 }
 

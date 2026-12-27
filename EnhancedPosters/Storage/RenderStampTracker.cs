@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -18,6 +19,8 @@ namespace EnhancedPosters.Storage;
 /// </summary>
 public class RenderStampTracker
 {
+    private static readonly string PluginVersion = typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "1.0.0.0";
+
     private readonly string _stampFilePath;
     private readonly string _outputStampsFilePath;
     private readonly ILogger<RenderStampTracker> _logger;
@@ -53,18 +56,20 @@ public class RenderStampTracker
     /// <param name="mediaInfo">The extracted media information.</param>
     /// <param name="config">The plugin configuration.</param>
     /// <param name="sourceFilePath">The pristine source file path.</param>
+    /// <param name="precomputedConfigHash">Optional precomputed configuration hash for batch runs.</param>
     /// <returns>True if re-rendering is needed, false to skip.</returns>
     public bool NeedsReRender(
         BaseItem item,
         ExtractedMediaInfo mediaInfo,
         PluginConfiguration config,
-        string? sourceFilePath)
+        string? sourceFilePath,
+        string? precomputedConfigHash = null)
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(mediaInfo);
         ArgumentNullException.ThrowIfNull(config);
 
-        var currentStamp = ComputeStamp(item, mediaInfo, config, sourceFilePath);
+        var currentStamp = ComputeStamp(mediaInfo, config, sourceFilePath, precomputedConfigHash);
         var itemIdKey = item.Id.ToString("N");
 
         if (_stamps.TryGetValue(itemIdKey, out var existingStamp))
@@ -148,13 +153,19 @@ public class RenderStampTracker
     /// <param name="mediaInfo">The extracted media information.</param>
     /// <param name="config">The plugin configuration.</param>
     /// <param name="sourceFilePath">The pristine source file path.</param>
+    /// <param name="precomputedConfigHash">Optional precomputed configuration hash for batch runs.</param>
     public void RecordRender(
         BaseItem item,
         ExtractedMediaInfo mediaInfo,
         PluginConfiguration config,
-        string? sourceFilePath)
+        string? sourceFilePath,
+        string? precomputedConfigHash = null)
     {
-        var currentStamp = ComputeStamp(item, mediaInfo, config, sourceFilePath);
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(mediaInfo);
+        ArgumentNullException.ThrowIfNull(config);
+
+        var currentStamp = ComputeStamp(mediaInfo, config, sourceFilePath, precomputedConfigHash);
         var itemIdKey = item.Id.ToString("N");
         _stamps[itemIdKey] = currentStamp;
     }
@@ -169,7 +180,7 @@ public class RenderStampTracker
     }
 
     /// <summary>
-    /// Persists recorded stamps and output image tracking to disk.
+    /// Persists recorded stamps and output image tracking to disk atomically.
     /// </summary>
     public void Save()
     {
@@ -183,17 +194,21 @@ public class RenderStampTracker
                     Directory.CreateDirectory(dir);
                 }
 
-                var jsonStamps = JsonSerializer.Serialize(_stamps);
-                File.WriteAllText(_stampFilePath, jsonStamps);
-
-                var jsonOutputs = JsonSerializer.Serialize(_outputStamps);
-                File.WriteAllText(_outputStampsFilePath, jsonOutputs);
+                WriteFileAtomically(_stampFilePath, JsonSerializer.Serialize(_stamps));
+                WriteFileAtomically(_outputStampsFilePath, JsonSerializer.Serialize(_outputStamps));
             }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Failed to save render stamps to {StampFilePath}", _stampFilePath);
             }
         }
+    }
+
+    private static void WriteFileAtomically(string targetPath, string content)
+    {
+        var tempPath = targetPath + ".tmp";
+        File.WriteAllText(tempPath, content);
+        File.Move(tempPath, targetPath, overwrite: true);
     }
 
     private void LoadStamps()
@@ -233,18 +248,24 @@ public class RenderStampTracker
     }
 
     private static string ComputeStamp(
-        BaseItem item,
         ExtractedMediaInfo mediaInfo,
         PluginConfiguration config,
-        string? sourceFilePath)
+        string? sourceFilePath,
+        string? precomputedConfigHash)
     {
-        var sb = new StringBuilder();
-        sb.Append(typeof(Plugin).Assembly.GetName().Version?.ToString() ?? "1.0.0.0").Append('|');
-        sb.Append(config.ComputeConfigHash()).Append('|');
+        var sb = new StringBuilder(160);
+        sb.Append(PluginVersion).Append('|');
+        sb.Append(precomputedConfigHash ?? config.ComputeConfigHash()).Append('|');
         sb.Append((int)mediaInfo.Resolution).Append('|');
         sb.Append((int)mediaInfo.HdrType).Append('|');
+        sb.Append(mediaInfo.HasHdrFallback).Append('|');
+        sb.Append(mediaInfo.HasHdr10PlusFallback).Append('|');
         sb.Append((int)mediaInfo.AudioCodec).Append('|');
-        sb.Append(mediaInfo.Rating.HasValue ? mediaInfo.Rating.Value.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) : "none").Append('|');
+        sb.Append(mediaInfo.HasTrueHdWithAtmos).Append('|');
+        sb.Append((int)mediaInfo.Edition).Append('|');
+        sb.Append(mediaInfo.CustomEditionName ?? string.Empty).Append('|');
+        sb.Append(mediaInfo.Is3D).Append('|');
+        sb.Append(mediaInfo.Rating.HasValue ? mediaInfo.Rating.Value.ToString("F1", CultureInfo.InvariantCulture) : "none").Append('|');
 
         if (!string.IsNullOrEmpty(sourceFilePath) && File.Exists(sourceFilePath))
         {

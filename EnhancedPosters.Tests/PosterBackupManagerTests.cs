@@ -6,7 +6,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using EnhancedPosters.Configuration;
 using EnhancedPosters.ScheduledTasks;
+using EnhancedPosters.Services;
 using EnhancedPosters.Storage;
+using EnhancedPosters.Themes;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
@@ -115,11 +117,17 @@ public class PosterBackupManagerTests
                 .Setup(m => m.GetItemList(It.IsAny<InternalItemsQuery>()))
                 .Returns(new List<BaseItem> { movie });
 
-            var task = new EnhancedPostersSnapshotCurrentTask(
+            var mockProviderManager = new Mock<IProviderManager>();
+            using var themeManager = new ThemeAssetManager(mockPaths.Object);
+            var processingService = new PosterProcessingService(
                 mockLibraryManager.Object,
+                mockProviderManager.Object,
                 backupManager,
                 tracker,
-                NullLogger<EnhancedPostersSnapshotCurrentTask>.Instance);
+                themeManager,
+                NullLogger<PosterProcessingService>.Instance);
+
+            var task = new EnhancedPostersSnapshotCurrentTask(processingService);
 
             var progress = new Mock<IProgress<double>>();
             await task.ExecuteAsync(progress.Object, CancellationToken.None);
@@ -171,12 +179,16 @@ public class PosterBackupManagerTests
                 .Setup(m => m.GetItemList(It.IsAny<InternalItemsQuery>()))
                 .Returns(new List<BaseItem> { movie });
 
-            var task = new EnhancedPostersDownloadCleanPostersTask(
+            using var themeManager = new ThemeAssetManager(mockPaths.Object);
+            var processingService = new PosterProcessingService(
                 mockLibraryManager.Object,
                 mockProviderManager.Object,
                 backupManager,
                 tracker,
-                NullLogger<EnhancedPostersDownloadCleanPostersTask>.Instance);
+                themeManager,
+                NullLogger<PosterProcessingService>.Instance);
+
+            var task = new EnhancedPostersDownloadCleanPostersTask(processingService);
 
             var progress = new Mock<IProgress<double>>();
             await task.ExecuteAsync(progress.Object, CancellationToken.None);

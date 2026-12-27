@@ -1,9 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using EnhancedPosters.Models;
+using Jellyfin.Data.Enums;
 using MediaBrowser.Controller.Entities;
-using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Model.Entities;
 
 namespace EnhancedPosters.Metadata;
@@ -11,7 +12,7 @@ namespace EnhancedPosters.Metadata;
 /// <summary>
 /// Extracts media information (resolution, video range, audio codec, rating, edition, 3D) from Jellyfin items.
 /// </summary>
-public static class MediaInfoExtractor
+public static partial class MediaInfoExtractor
 {
     /// <summary>
     /// Extracts media and rating information from a Jellyfin BaseItem.
@@ -20,6 +21,22 @@ public static class MediaInfoExtractor
     /// <param name="ratingPreference">The rating source preference.</param>
     /// <returns>The extracted media information.</returns>
     public static ExtractedMediaInfo Extract(BaseItem item, RatingSourcePreference ratingPreference = RatingSourcePreference.Community)
+    {
+        return Extract(item, ratingPreference, childEpisodes: null);
+    }
+
+    /// <summary>
+    /// Extracts media and rating information from a Jellyfin BaseItem, optionally aggregating
+    /// stream properties from child episodes when <paramref name="item"/> is a series.
+    /// </summary>
+    /// <param name="item">The Jellyfin library item.</param>
+    /// <param name="ratingPreference">The rating source preference.</param>
+    /// <param name="childEpisodes">Optional child episodes used to derive media badges for a series.</param>
+    /// <returns>The extracted media information.</returns>
+    public static ExtractedMediaInfo Extract(
+        BaseItem item,
+        RatingSourcePreference ratingPreference,
+        IEnumerable<BaseItem>? childEpisodes)
     {
         ArgumentNullException.ThrowIfNull(item);
 
@@ -33,25 +50,57 @@ public static class MediaInfoExtractor
         var mediaStreams = item.GetMediaStreams();
         if (mediaStreams is not null && mediaStreams.Count > 0)
         {
-            var videoStream = mediaStreams.FirstOrDefault(s => s.Type == MediaStreamType.Video);
-            if (videoStream is not null)
-            {
-                resolution = DetectResolution(videoStream);
-                (hdrType, hasHdrFallback, hasHdr10PlusFallback) = DetectHdrDetails(videoStream);
-            }
+            ExtractFromStreams(
+                mediaStreams,
+                ref resolution,
+                ref hdrType,
+                ref hasHdrFallback,
+                ref hasHdr10PlusFallback,
+                ref audioCodec,
+                ref hasTrueHdWithAtmos);
+        }
 
-            var audioStream = mediaStreams.FirstOrDefault(s => s.Type == MediaStreamType.Audio);
-            if (audioStream is not null)
+        var is3D = Detect3D(item);
+
+        // Series items do not carry their own MediaStreams in Jellyfin; aggregate from child episodes if provided.
+        if (resolution == MediaResolution.None && childEpisodes is not null)
+        {
+            foreach (var episode in childEpisodes)
             {
-                (audioCodec, hasTrueHdWithAtmos) = DetectAudioDetails(audioStream);
+                var epStreams = episode.GetMediaStreams();
+                if (epStreams is not null && epStreams.Count > 0)
+                {
+                    ExtractFromStreams(
+                        epStreams,
+                        ref resolution,
+                        ref hdrType,
+                        ref hasHdrFallback,
+                        ref hasHdr10PlusFallback,
+                        ref audioCodec,
+                        ref hasTrueHdWithAtmos);
+                }
+
+                if (!is3D && Detect3D(episode))
+                {
+                    is3D = true;
+                }
             }
         }
 
         var rating = ExtractRating(item, ratingPreference);
         var (edition, customEditionName) = DetectEdition(item);
-        var is3D = Detect3D(item);
 
-        return new ExtractedMediaInfo(resolution, hdrType, audioCodec, rating, edition, customEditionName, is3D, hasHdrFallback, hasHdr10PlusFallback, hasTrueHdWithAtmos);
+        return new ExtractedMediaInfo(
+            resolution,
+            hdrType,
+            audioCodec,
+            rating,
+            edition,
+            customEditionName,
+            is3D,
+            hasHdrFallback,
+            hasHdr10PlusFallback,
+            hasTrueHdWithAtmos);
     }
 
     /// <summary>
@@ -98,60 +147,60 @@ public static class MediaInfoExtractor
     {
         ArgumentNullException.ThrowIfNull(stream);
 
-        var videoRange = stream.VideoRange.ToString();
-        var videoRangeType = stream.VideoRangeType.ToString();
-        var title = stream.Title ?? string.Empty;
-        var comment = stream.Comment ?? string.Empty;
-
-        var combined = $"{videoRange} {videoRangeType} {title} {comment}".ToUpperInvariant();
-
-        var hasDv = combined.Contains("DOVI", StringComparison.Ordinal) ||
-                    combined.Contains("DV", StringComparison.Ordinal) ||
-                    combined.Contains("DOLBY VISION", StringComparison.Ordinal);
-
-        var hasHdr10Plus = combined.Contains("HDR10+", StringComparison.Ordinal) ||
-                           combined.Contains("HDR10PLUS", StringComparison.Ordinal) ||
-                           combined.Contains("DOVIWITHHDR10PLUS", StringComparison.Ordinal);
-
-        var hasHdr10 = combined.Contains("HDR10", StringComparison.Ordinal) ||
-                       combined.Contains("DOVIWITHHDR10", StringComparison.Ordinal);
-
-        var hasHlg = combined.Contains("HLG", StringComparison.Ordinal) ||
-                     combined.Contains("DOVIWITHHLG", StringComparison.Ordinal);
-
-        var hasHdr = combined.Contains("HDR", StringComparison.Ordinal);
-
-        if (hasDv)
+        // 1. Prefer Jellyfin's structured VideoRangeType enum when populated (immune to title/comment false positives).
+        var fromEnum = DetectHdrFromRangeType(stream.VideoRangeType);
+        if (fromEnum.HdrType != VideoHdrType.None)
         {
+            return fromEnum;
+        }
+
+        // 2. Fallback to word-boundary text matching on title and comment (and VideoRange if HDR).
+        var text = $"{stream.Title} {stream.Comment}";
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            var hasDv = DolbyVisionRegex().IsMatch(text);
+            var hasHdr10Plus = Hdr10PlusRegex().IsMatch(text);
+            var hasHdr10 = Hdr10Regex().IsMatch(text);
+            var hasHlg = HlgRegex().IsMatch(text);
+            var hasHdr = GenericHdrRegex().IsMatch(text);
+
+            if (hasDv)
+            {
+                if (hasHdr10Plus)
+                {
+                    return (VideoHdrType.DolbyVision, HasHdrFallback: true, HasHdr10PlusFallback: true);
+                }
+
+                if (hasHdr10 || hasHdr)
+                {
+                    return (VideoHdrType.DolbyVision, HasHdrFallback: true, HasHdr10PlusFallback: false);
+                }
+
+                return (VideoHdrType.DolbyVision, HasHdrFallback: false, HasHdr10PlusFallback: false);
+            }
+
             if (hasHdr10Plus)
             {
-                return (VideoHdrType.DolbyVision, HasHdrFallback: true, HasHdr10PlusFallback: true);
+                return (VideoHdrType.Hdr10Plus, false, false);
             }
 
-            if (hasHdr10 || hasHdr)
+            if (hasHdr10)
             {
-                return (VideoHdrType.DolbyVision, HasHdrFallback: true, HasHdr10PlusFallback: false);
+                return (VideoHdrType.Hdr10, false, false);
             }
 
-            return (VideoHdrType.DolbyVision, HasHdrFallback: false, HasHdr10PlusFallback: false);
+            if (hasHlg)
+            {
+                return (VideoHdrType.Hlg, false, false);
+            }
+
+            if (hasHdr)
+            {
+                return (VideoHdrType.Hdr, false, false);
+            }
         }
 
-        if (hasHdr10Plus)
-        {
-            return (VideoHdrType.Hdr10Plus, false, false);
-        }
-
-        if (hasHdr10)
-        {
-            return (VideoHdrType.Hdr10, false, false);
-        }
-
-        if (hasHlg)
-        {
-            return (VideoHdrType.Hlg, false, false);
-        }
-
-        if (hasHdr)
+        if (stream.VideoRange == VideoRange.HDR)
         {
             return (VideoHdrType.Hdr, false, false);
         }
@@ -182,17 +231,17 @@ public static class MediaInfoExtractor
         var codec = stream.Codec ?? string.Empty;
         var profile = stream.Profile ?? string.Empty;
 
-        var combined = $"{title} {codec} {profile}".ToUpperInvariant();
+        var combined = $"{title} {codec} {profile}";
 
-        var isAtmos = combined.Contains("ATMOS", StringComparison.Ordinal);
-        var isTrueHd = combined.Contains("TRUEHD", StringComparison.Ordinal);
+        var isAtmos = AtmosRegex().IsMatch(combined);
+        var isTrueHd = TrueHdRegex().IsMatch(combined);
 
         if (isAtmos)
         {
             return (AudioCodecType.DolbyAtmos, isTrueHd);
         }
 
-        if (combined.Contains("DTS:X", StringComparison.Ordinal) || combined.Contains("DTSX", StringComparison.Ordinal))
+        if (DtsXRegex().IsMatch(combined))
         {
             return (AudioCodecType.DtsX, false);
         }
@@ -202,12 +251,12 @@ public static class MediaInfoExtractor
             return (AudioCodecType.TrueHd, false);
         }
 
-        if (combined.Contains("DTS-HD MA", StringComparison.Ordinal) || combined.Contains("DTSHD", StringComparison.Ordinal))
+        if (DtsHdMaRegex().IsMatch(combined))
         {
             return (AudioCodecType.DtsHdMa, false);
         }
 
-        if (combined.Contains("FLAC", StringComparison.Ordinal))
+        if (FlacRegex().IsMatch(combined))
         {
             return (AudioCodecType.Flac, false);
         }
@@ -226,6 +275,39 @@ public static class MediaInfoExtractor
     }
 
     /// <summary>
+    /// Selects the highest-tier audio stream details from a collection of media streams.
+    /// </summary>
+    /// <param name="streams">The media streams to inspect.</param>
+    /// <returns>The highest-ranked audio codec and TrueHD+Atmos flag.</returns>
+    public static (AudioCodecType Codec, bool HasTrueHdWithAtmos) SelectBestAudioDetails(IEnumerable<MediaStream> streams)
+    {
+        ArgumentNullException.ThrowIfNull(streams);
+
+        var bestCodec = AudioCodecType.None;
+        var bestTrueHdAtmos = false;
+        var bestRank = 0;
+
+        foreach (var stream in streams)
+        {
+            if (stream.Type != MediaStreamType.Audio)
+            {
+                continue;
+            }
+
+            var (codec, hasTrueHdAtmos) = DetectAudioDetails(stream);
+            var rank = GetAudioRank(codec, hasTrueHdAtmos);
+            if (rank > bestRank)
+            {
+                bestRank = rank;
+                bestCodec = codec;
+                bestTrueHdAtmos = hasTrueHdAtmos;
+            }
+        }
+
+        return (bestCodec, bestTrueHdAtmos);
+    }
+
+    /// <summary>
     /// Extracts the rating score for a library item based on source preference.
     /// Supports Community (IMDb/TMDb), Critic (Rotten Tomatoes), and Combined Average.
     /// </summary>
@@ -236,17 +318,8 @@ public static class MediaInfoExtractor
     {
         ArgumentNullException.ThrowIfNull(item);
 
-        float? community = item.CommunityRating;
-        if (!community.HasValue && item is Series series)
-        {
-            community = series.CommunityRating;
-        }
-
-        float? critic = item.CriticRating;
-        if (!critic.HasValue && item is Series sCritic)
-        {
-            critic = sCritic.CriticRating;
-        }
+        var community = item.CommunityRating;
+        var critic = item.CriticRating;
 
         // Normalize Critic Rating to 10-point scale if it's on a 100-point scale (e.g. Rotten Tomatoes 84 -> 8.4)
         if (critic.HasValue && critic.Value > 10.0f)
@@ -296,12 +369,19 @@ public static class MediaInfoExtractor
             return (EditionType.None, null);
         }
 
-        // 1. Check for {edition-...} or [edition-...] tags (Jellyfin / Plex standard)
-        var match = Regex.Match(combined, @"[\{\[]edition-(?<edition>[^\}\]]+)[\}\]]", RegexOptions.IgnoreCase);
+        // 1. Check for explicit {edition-...} or [edition-...] tags (Jellyfin / Plex / Radarr TRaSH standard)
+        var match = EditionTagRegex().Match(combined);
         if (match.Success)
         {
             var rawEdition = match.Groups["edition"].Value.Trim();
-            var normalized = NormalizeEdition(rawEdition);
+
+            // {edition-3D} is handled by the dedicated 3D badge, not as a custom edition text badge.
+            if (string.Equals(rawEdition, "3D", StringComparison.OrdinalIgnoreCase))
+            {
+                return (EditionType.None, null);
+            }
+
+            var normalized = NormalizeEdition(rawEdition, isExplicitTag: true);
             if (normalized != EditionType.None)
             {
                 return (normalized, null);
@@ -310,60 +390,59 @@ public static class MediaInfoExtractor
             return (EditionType.Custom, rawEdition.ToUpperInvariant());
         }
 
-        // 2. Keyword matching on combined path and title
-        return (NormalizeEdition(combined), null);
+        // 2. Fallback keyword matching on combined path and title (strict to prevent false positives like "DC")
+        return (NormalizeEdition(combined, isExplicitTag: false), null);
     }
 
     /// <summary>
     /// Normalizes edition name or keyword to standard EditionType enum.
     /// </summary>
     /// <param name="text">The raw text or keywords to analyze.</param>
+    /// <param name="isExplicitTag">True when parsing the value inside an explicit {edition-...} tag.</param>
     /// <returns>The normalized EditionType.</returns>
-    public static EditionType NormalizeEdition(string text)
+    public static EditionType NormalizeEdition(string text, bool isExplicitTag = false)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
             return EditionType.None;
         }
 
-        var upper = text.ToUpperInvariant();
-
-        if (Regex.IsMatch(upper, @"\bIMAX(\s+ENHANCED)?\b"))
+        if (ImaxRegex().IsMatch(text))
         {
             return EditionType.Imax;
         }
 
-        if (Regex.IsMatch(upper, @"\bDIRECTOR'?S?(\s+CUT)?\b") || Regex.IsMatch(upper, @"\bD\.?C\.?\b"))
+        if (DirectorsCutRegex().IsMatch(text) || (isExplicitTag && DirectorsCutShortTagRegex().IsMatch(text)))
         {
             return EditionType.DirectorsCut;
         }
 
-        if (Regex.IsMatch(upper, @"\bEXTENDED(\s+(CUT|EDITION))?\b"))
+        if (ExtendedRegex().IsMatch(text))
         {
             return EditionType.Extended;
         }
 
-        if (Regex.IsMatch(upper, @"\bTHEATRICAL(\s+(CUT|EDITION))?\b"))
+        if (TheatricalRegex().IsMatch(text))
         {
             return EditionType.Theatrical;
         }
 
-        if (Regex.IsMatch(upper, @"\bUNRATED(\s+(CUT|EDITION))?\b"))
+        if (UnratedRegex().IsMatch(text))
         {
             return EditionType.Unrated;
         }
 
-        if (Regex.IsMatch(upper, @"\bSPECIAL\s+EDITION\b"))
+        if (SpecialEditionRegex().IsMatch(text))
         {
             return EditionType.SpecialEdition;
         }
 
-        if (Regex.IsMatch(upper, @"\bREMASTER(ED)?(\s+EDITION)?\b"))
+        if (RemasteredRegex().IsMatch(text))
         {
             return EditionType.Remastered;
         }
 
-        if (Regex.IsMatch(upper, @"\bFINAL\s+CUT\b"))
+        if (FinalCutRegex().IsMatch(text))
         {
             return EditionType.FinalCut;
         }
@@ -404,9 +483,7 @@ public static class MediaInfoExtractor
 
         var path = item.Path ?? string.Empty;
         var name = item.Name ?? string.Empty;
-        var combined = $"{path} {name}";
-
-        return Is3DPathOrTitle(combined);
+        return Is3DPathOrTitle($"{path} {name}");
     }
 
     /// <summary>
@@ -421,8 +498,159 @@ public static class MediaInfoExtractor
             return false;
         }
 
-        return Regex.IsMatch(text, @"[\{\[]edition-3D[\}\]]", RegexOptions.IgnoreCase) ||
-               Regex.IsMatch(text, @"[\. _\-\[\(]3D[\. _\-\]\)]", RegexOptions.IgnoreCase) ||
-               Regex.IsMatch(text, @"\b(3D-SBS|3D-TAB|3D-OU|3D-MVC|HSBS|HTAB|Half-SBS|Half-OU)\b", RegexOptions.IgnoreCase);
+        return ThreeDEditionTagRegex().IsMatch(text) ||
+               ThreeDDelimitedRegex().IsMatch(text) ||
+               ThreeDFormatRegex().IsMatch(text);
     }
+
+    private static void ExtractFromStreams(
+        IReadOnlyList<MediaStream> mediaStreams,
+        ref MediaResolution resolution,
+        ref VideoHdrType hdrType,
+        ref bool hasHdrFallback,
+        ref bool hasHdr10PlusFallback,
+        ref AudioCodecType audioCodec,
+        ref bool hasTrueHdWithAtmos)
+    {
+        var videoStream = mediaStreams.FirstOrDefault(s => s.Type == MediaStreamType.Video);
+        if (videoStream is not null)
+        {
+            var detectedRes = DetectResolution(videoStream);
+            if (GetResolutionRank(detectedRes) > GetResolutionRank(resolution))
+            {
+                resolution = detectedRes;
+            }
+
+            var (detectedHdr, detectedHdrFallback, detectedHdr10PlusFallback) = DetectHdrDetails(videoStream);
+            if (GetHdrRank(detectedHdr, detectedHdrFallback, detectedHdr10PlusFallback) >
+                GetHdrRank(hdrType, hasHdrFallback, hasHdr10PlusFallback))
+            {
+                hdrType = detectedHdr;
+                hasHdrFallback = detectedHdrFallback;
+                hasHdr10PlusFallback = detectedHdr10PlusFallback;
+            }
+        }
+
+        var (bestAudio, bestTrueHdAtmos) = SelectBestAudioDetails(mediaStreams);
+        if (GetAudioRank(bestAudio, bestTrueHdAtmos) > GetAudioRank(audioCodec, hasTrueHdWithAtmos))
+        {
+            audioCodec = bestAudio;
+            hasTrueHdWithAtmos = bestTrueHdAtmos;
+        }
+    }
+
+    private static (VideoHdrType HdrType, bool HasHdrFallback, bool HasHdr10PlusFallback) DetectHdrFromRangeType(VideoRangeType rangeType)
+    {
+        return rangeType switch
+        {
+            VideoRangeType.DOVIWithHDR10Plus or VideoRangeType.DOVIWithELHDR10Plus => (VideoHdrType.DolbyVision, true, true),
+            VideoRangeType.DOVIWithHDR10 or VideoRangeType.DOVIWithEL => (VideoHdrType.DolbyVision, true, false),
+            VideoRangeType.DOVI or VideoRangeType.DOVIWithHLG or VideoRangeType.DOVIWithSDR or VideoRangeType.DOVIInvalid => (VideoHdrType.DolbyVision, false, false),
+            VideoRangeType.HDR10Plus => (VideoHdrType.Hdr10Plus, false, false),
+            VideoRangeType.HDR10 => (VideoHdrType.Hdr10, false, false),
+            VideoRangeType.HLG => (VideoHdrType.Hlg, false, false),
+            _ => (VideoHdrType.None, false, false)
+        };
+    }
+
+    private static int GetResolutionRank(MediaResolution res) => res switch
+    {
+        MediaResolution.Uhd4K => 4,
+        MediaResolution.Fhd1080p => 3,
+        MediaResolution.Hd720p => 2,
+        MediaResolution.Sd => 1,
+        _ => 0
+    };
+
+    private static int GetHdrRank(VideoHdrType hdr, bool hasHdrFallback, bool hasHdr10PlusFallback) => hdr switch
+    {
+        VideoHdrType.DolbyVision when hasHdr10PlusFallback => 7,
+        VideoHdrType.DolbyVision when hasHdrFallback => 6,
+        VideoHdrType.DolbyVision => 5,
+        VideoHdrType.Hdr10Plus => 4,
+        VideoHdrType.Hdr10 => 3,
+        VideoHdrType.Hlg => 2,
+        VideoHdrType.Hdr => 1,
+        _ => 0
+    };
+
+    private static int GetAudioRank(AudioCodecType codec, bool hasTrueHdWithAtmos) => codec switch
+    {
+        AudioCodecType.DolbyAtmos when hasTrueHdWithAtmos => 6,
+        AudioCodecType.DolbyAtmos => 5,
+        AudioCodecType.DtsX => 4,
+        AudioCodecType.TrueHd => 3,
+        AudioCodecType.DtsHdMa => 2,
+        AudioCodecType.Flac => 1,
+        _ => 0
+    };
+
+    [GeneratedRegex(@"(?:\bDOVI\b|\bDV\b|\bDOLBY[\s._-]*VISION\b|DOVIWITH(?:HDR10PLUS|HDR10|HLG|SDR|EL))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DolbyVisionRegex();
+
+    [GeneratedRegex(@"(?:\bHDR10\+(?!\w)|\bHDR10PLUS\b|DOVIWITHHDR10PLUS)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Hdr10PlusRegex();
+
+    [GeneratedRegex(@"(?:\bHDR10\b|DOVIWITHHDR10)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Hdr10Regex();
+
+    [GeneratedRegex(@"(?:\bHLG\b|DOVIWITHHLG)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex HlgRegex();
+
+    [GeneratedRegex(@"\bHDR\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex GenericHdrRegex();
+
+    [GeneratedRegex(@"\bATMOS\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AtmosRegex();
+
+    [GeneratedRegex(@"\bTRUEHD\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TrueHdRegex();
+
+    [GeneratedRegex(@"(?:\bDTS:X\b|\bDTSX\b|\bDTS[\s._-]*X\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DtsXRegex();
+
+    [GeneratedRegex(@"(?:\bDTS[\s._-]*HD[\s._-]*MA\b|\bDTSHD(?:[\s._-]*MA)?\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DtsHdMaRegex();
+
+    [GeneratedRegex(@"\bFLAC\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex FlacRegex();
+
+    [GeneratedRegex(@"[\{\[]edition-(?<edition>[^\}\]]+)[\}\]]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex EditionTagRegex();
+
+    [GeneratedRegex(@"\bIMAX(\s+ENHANCED)?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ImaxRegex();
+
+    [GeneratedRegex(@"\bDIRECTOR'?S?\s+CUT\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DirectorsCutRegex();
+
+    [GeneratedRegex(@"^(?:D\.?C\.?|DIRECTOR'?S?)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DirectorsCutShortTagRegex();
+
+    [GeneratedRegex(@"\bEXTENDED(\s+(CUT|EDITION))?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ExtendedRegex();
+
+    [GeneratedRegex(@"\bTHEATRICAL(\s+(CUT|EDITION))?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex TheatricalRegex();
+
+    [GeneratedRegex(@"\bUNRATED(\s+(CUT|EDITION))?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex UnratedRegex();
+
+    [GeneratedRegex(@"\bSPECIAL\s+EDITION\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SpecialEditionRegex();
+
+    [GeneratedRegex(@"\bREMASTER(ED)?(\s+EDITION)?\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex RemasteredRegex();
+
+    [GeneratedRegex(@"\bFINAL\s+CUT\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex FinalCutRegex();
+
+    [GeneratedRegex(@"[\{\[]edition-3D[\}\]]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ThreeDEditionTagRegex();
+
+    [GeneratedRegex(@"[\. _\-\[\(]3D[\. _\-\]\)]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ThreeDDelimitedRegex();
+
+    [GeneratedRegex(@"\b(3D-SBS|3D-TAB|3D-OU|3D-MVC|HSBS|HTAB|Half-SBS|Half-OU)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ThreeDFormatRegex();
 }

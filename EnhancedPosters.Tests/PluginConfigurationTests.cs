@@ -54,6 +54,12 @@ public class PluginConfigurationTests
         config.SetCustomBadge("imax", "data2");
         Assert.Equal("data2", config.GetCustomBadge("imax"));
         Assert.Single(config.CustomBadges);
+
+        // Same-length replacement must still change ComputeConfigHash
+        var hash1 = config.ComputeConfigHash();
+        config.SetCustomBadge("imax", "data3");
+        var hash2 = config.ComputeConfigHash();
+        Assert.NotEqual(hash1, hash2);
     }
 
     [Fact]
@@ -111,6 +117,8 @@ public class PluginConfigurationTests
         };
         config.RatingTiers.Clear();
         config.RatingTiers.Add(new RatingTierEntry(1.0f, 2.0f, "#112233", "Tier1"));
+        config.AutoEnhanceOnLibraryImport = true;
+        config.EnabledLibraryIds.Add("abc-123");
 
         var serializer = new XmlSerializer(typeof(PluginConfiguration));
         using var writer = new StringWriter();
@@ -129,6 +137,9 @@ public class PluginConfigurationTests
         Assert.Equal(Models.RatingSourcePreference.CombinedAverage, deserialized.RatingSource);
         Assert.Single(deserialized.RatingTiers);
         Assert.Equal("#112233", deserialized.RatingTiers[0].Color);
+        Assert.True(deserialized.AutoEnhanceOnLibraryImport);
+        Assert.Single(deserialized.EnabledLibraryIds);
+        Assert.Equal("abc-123", deserialized.EnabledLibraryIds[0]);
     }
 }
 

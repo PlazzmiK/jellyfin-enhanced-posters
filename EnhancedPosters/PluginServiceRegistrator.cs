@@ -1,5 +1,6 @@
 using EnhancedPosters.Providers;
 using EnhancedPosters.ScheduledTasks;
+using EnhancedPosters.Services;
 using EnhancedPosters.Storage;
 using EnhancedPosters.Themes;
 using MediaBrowser.Controller;
@@ -21,6 +22,8 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<ThemeAssetManager>();
         serviceCollection.AddSingleton<PosterBackupManager>();
         serviceCollection.AddSingleton<RenderStampTracker>();
+        serviceCollection.AddSingleton<PosterProcessingService>();
+        serviceCollection.AddHostedService<LibraryEventWatcher>();
 
         serviceCollection.AddSingleton<IRemoteImageProvider, EnhancedPostersImageProvider>();
         serviceCollection.AddSingleton<IScheduledTask, EnhancedPostersUpdateTask>();

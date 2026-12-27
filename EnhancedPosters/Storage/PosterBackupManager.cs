@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -7,6 +8,7 @@ using System.Threading.Tasks;
 using EnhancedPosters.Configuration;
 using EnhancedPosters.Models;
 using MediaBrowser.Common.Configuration;
+using MediaBrowser.Common.Net;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
@@ -22,6 +24,8 @@ namespace EnhancedPosters.Storage;
 /// </summary>
 public class PosterBackupManager
 {
+    private static readonly string[] BackupExtensions = [".jpg", ".png", ".webp"];
+
     private readonly IApplicationPaths _applicationPaths;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger<PosterBackupManager> _logger;
@@ -62,6 +66,26 @@ public class PosterBackupManager
 
             return newDir;
         }
+    }
+
+    /// <summary>
+    /// Resolves the MIME content type for a local image file path based on its extension.
+    /// </summary>
+    /// <param name="imagePath">The image file path.</param>
+    /// <returns>The corresponding MIME type string.</returns>
+    public static string GetMimeTypeForPath(string? imagePath)
+    {
+        if (string.IsNullOrWhiteSpace(imagePath))
+        {
+            return "image/jpeg";
+        }
+
+        return Path.GetExtension(imagePath).ToUpperInvariant() switch
+        {
+            ".PNG" => "image/png",
+            ".WEBP" => "image/webp",
+            _ => "image/jpeg"
+        };
     }
 
     /// <summary>
@@ -166,71 +190,75 @@ public class PosterBackupManager
             return false;
         }
 
-        var backupPath = GetBackupFilePath(item, config);
-        try
-        {
-            var directory = Path.GetDirectoryName(backupPath);
-            if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
-            {
-                Directory.CreateDirectory(directory);
-            }
-
-            await File.WriteAllBytesAsync(backupPath, bytes, cancellationToken).ConfigureAwait(false);
-            _logger.LogInformation("Updated pristine poster backup for {ItemName} with newly refreshed artwork at {BackupPath}", item.Name, backupPath);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to write updated backup at {BackupPath} for {ItemName}", backupPath, item.Name);
-            return false;
-        }
+        return await SaveBytesToBackupAsync(item, config, bytes, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
     /// Determines the target backup file path for an item.
+    /// Checks existing backups beside media first, then existing fallback backups,
+    /// before returning the preferred target path.
     /// </summary>
     /// <param name="item">The library item.</param>
     /// <param name="config">The plugin configuration.</param>
-    /// <returns>The file path where the original should be stored.</returns>
+    /// <returns>The file path where the original is or should be stored.</returns>
+    [SuppressMessage("Security", "CA3003:Review code for file path injection vulnerabilities", Justification = "Paths are derived from server-managed Jellyfin BaseItem records and fixed backup filenames.")]
     public string GetBackupFilePath(BaseItem item, PluginConfiguration config)
     {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(config);
+
+        string? preferredBesideMedia = null;
+
         if (config.SaveOriginalBesideMedia)
         {
-            string? mediaDir = null;
-
-            if (item is Movie movie && !string.IsNullOrWhiteSpace(movie.Path))
-            {
-                mediaDir = Path.GetDirectoryName(movie.Path);
-            }
-            else if (item is Series series && !string.IsNullOrWhiteSpace(series.Path))
-            {
-                mediaDir = series.Path;
-            }
-            else if (!string.IsNullOrWhiteSpace(item.Path))
-            {
-                mediaDir = Directory.Exists(item.Path) ? item.Path : Path.GetDirectoryName(item.Path);
-            }
-
+            var mediaDir = ResolveMediaDirectory(item);
             if (!string.IsNullOrWhiteSpace(mediaDir) && Directory.Exists(mediaDir))
             {
-                // Check if existing backup exists with other extensions
-                var preferred = Path.Combine(mediaDir, "poster-original.jpg");
-                if (File.Exists(preferred))
+                foreach (var ext in BackupExtensions)
                 {
-                    return preferred;
+                    var candidate = Path.Combine(mediaDir, $"poster-original{ext}");
+                    if (File.Exists(candidate))
+                    {
+                        return candidate;
+                    }
                 }
 
-                var png = Path.Combine(mediaDir, "poster-original.png");
-                if (File.Exists(png))
-                {
-                    return png;
-                }
-
-                return preferred;
+                preferredBesideMedia = Path.Combine(mediaDir, "poster-original.jpg");
             }
         }
 
-        return Path.Combine(FallbackBackupDirectory, $"{item.Id}.jpg");
+        // Check if a backup already exists in the fallback directory (e.g. if media folder was read-only)
+        foreach (var ext in BackupExtensions)
+        {
+            var fallbackCandidate = Path.Combine(FallbackBackupDirectory, $"{item.Id}{ext}");
+            if (File.Exists(fallbackCandidate))
+            {
+                return fallbackCandidate;
+            }
+        }
+
+        return preferredBesideMedia ?? Path.Combine(FallbackBackupDirectory, $"{item.Id}.jpg");
+    }
+
+    [SuppressMessage("Security", "CA3003:Review code for file path injection vulnerabilities", Justification = "Paths are derived from server-managed Jellyfin BaseItem records.")]
+    private static string? ResolveMediaDirectory(BaseItem item)
+    {
+        if (item is Movie movie && !string.IsNullOrWhiteSpace(movie.Path))
+        {
+            return Path.GetDirectoryName(movie.Path);
+        }
+
+        if (item is Series series && !string.IsNullOrWhiteSpace(series.Path))
+        {
+            return series.Path;
+        }
+
+        if (!string.IsNullOrWhiteSpace(item.Path))
+        {
+            return Directory.Exists(item.Path) ? item.Path : Path.GetDirectoryName(item.Path);
+        }
+
+        return null;
     }
 
     private static byte[]? ReadCurrentLocalPoster(BaseItem item)
@@ -289,13 +317,25 @@ public class PosterBackupManager
                 if (remoteImages is not null)
                 {
                     var candidates = remoteImages
-                        .Where(img => img.Type == ImageType.Primary && !string.IsNullOrWhiteSpace(img.Url))
+                        .Where(img =>
+                            img.Type == ImageType.Primary &&
+                            !string.IsNullOrWhiteSpace(img.Url) &&
+                            !string.Equals(img.ProviderName, Plugin.PluginName, StringComparison.OrdinalIgnoreCase) &&
+                            !string.Equals(img.ProviderName, Plugin.PluginName + " (Clean)", StringComparison.OrdinalIgnoreCase))
                         .ToList();
 
                     // Prioritize English or neutral language, then highest resolution
-                    var chosenImage = candidates.FirstOrDefault(img => string.Equals(img.Language, "en", StringComparison.OrdinalIgnoreCase))
-                        ?? candidates.FirstOrDefault(img => string.IsNullOrEmpty(img.Language))
-                        ?? candidates.FirstOrDefault();
+                    var chosenImage = candidates
+                        .Where(img => string.Equals(img.Language, "en", StringComparison.OrdinalIgnoreCase))
+                        .OrderByDescending(img => (img.Width ?? 0) * (img.Height ?? 0))
+                        .FirstOrDefault()
+                        ?? candidates
+                            .Where(img => string.IsNullOrEmpty(img.Language))
+                            .OrderByDescending(img => (img.Width ?? 0) * (img.Height ?? 0))
+                            .FirstOrDefault()
+                        ?? candidates
+                            .OrderByDescending(img => (img.Width ?? 0) * (img.Height ?? 0))
+                            .FirstOrDefault();
 
                     if (chosenImage is not null && !string.IsNullOrWhiteSpace(chosenImage.Url))
                     {
@@ -432,8 +472,8 @@ public class PosterBackupManager
     {
         try
         {
-            var client = _httpClientFactory.CreateClient();
-            var response = await client.GetAsync(new Uri(url), cancellationToken).ConfigureAwait(false);
+            var client = _httpClientFactory.CreateClient(NamedClient.Default);
+            using var response = await client.GetAsync(new Uri(url), cancellationToken).ConfigureAwait(false);
             if (response.IsSuccessStatusCode)
             {
                 return await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);

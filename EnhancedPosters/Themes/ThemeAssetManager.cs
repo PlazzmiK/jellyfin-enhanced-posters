@@ -1,16 +1,22 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
 using MediaBrowser.Common.Configuration;
 using SkiaSharp;
 
 namespace EnhancedPosters.Themes;
 
 /// <summary>
-/// Manages badge assets, custom theme folders, and vector badge rendering.
+/// Manages badge assets, custom theme folders, in-memory badge caching, and vector badge rendering.
 /// </summary>
-public class ThemeAssetManager
+public sealed class ThemeAssetManager : IDisposable
 {
+    private const int MaxCacheEntries = 512;
+
     private static readonly SKColor[] HdrGradientColors =
     [
         new SKColor(0xFF, 0xCC, 0x00),
@@ -20,7 +26,21 @@ public class ThemeAssetManager
 
     private static readonly float[] HdrGradientPositions = [0.0f, 0.5f, 1.0f];
 
+    private static readonly string[] PreferredFontFamilies =
+    [
+        "Arial",
+        "DejaVu Sans",
+        "Liberation Sans",
+        "Noto Sans",
+        "Segoe UI",
+        "Helvetica Neue"
+    ];
+
+    private static readonly Lazy<SKTypeface> SharedBoldTypeface = new(ResolveBoldTypeface);
+
     private readonly IApplicationPaths _applicationPaths;
+    private readonly ConcurrentDictionary<string, SKImage> _badgeCache = new(StringComparer.Ordinal);
+    private bool _disposed;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ThemeAssetManager"/> class.
@@ -31,6 +51,12 @@ public class ThemeAssetManager
         _applicationPaths = applicationPaths;
         EnsureThemesDirectory();
     }
+
+    /// <summary>
+    /// Gets a shared, thread-safe bold sans-serif typeface with cross-platform Linux/Docker fallbacks.
+    /// Do not dispose this instance.
+    /// </summary>
+    public static SKTypeface BoldTypeface => SharedBoldTypeface.Value;
 
     /// <summary>
     /// Gets the base path for Enhanced Posters themes.
@@ -70,8 +96,100 @@ public class ThemeAssetManager
     }
 
     /// <summary>
+    /// Discovers installed theme folder names under <see cref="ThemesDirectory"/>.
+    /// Always includes "default".
+    /// </summary>
+    /// <returns>A sorted list of available theme names.</returns>
+    public IReadOnlyList<string> GetAvailableThemes()
+    {
+        var themes = new SortedSet<string>(StringComparer.OrdinalIgnoreCase) { "default" };
+        try
+        {
+            if (Directory.Exists(ThemesDirectory))
+            {
+                foreach (var dir in Directory.GetDirectories(ThemesDirectory))
+                {
+                    var name = Path.GetFileName(dir);
+                    if (!string.IsNullOrWhiteSpace(name))
+                    {
+                        themes.Add(name);
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Ignore directory enumeration errors
+        }
+
+        return new List<string>(themes);
+    }
+
+    /// <summary>
+    /// Returns a cached, immutable <see cref="SKImage"/> for the requested badge.
+    /// Callers must NOT dispose the returned image; it is owned by the cache and safe for concurrent drawing.
+    /// </summary>
+    /// <param name="theme">The theme name.</param>
+    /// <param name="badgeKey">The badge key.</param>
+    /// <param name="targetHeight">The desired badge height in pixels.</param>
+    /// <param name="customBadgeDataUrl">Optional Base64 data URI uploaded by the user.</param>
+    /// <param name="transparentBg">Whether to render vector fallback with a transparent background.</param>
+    /// <returns>A cached <see cref="SKImage"/>, or null if rendering failed.</returns>
+    public SKImage? GetCachedBadgeImage(
+        string theme,
+        string badgeKey,
+        float targetHeight,
+        string? customBadgeDataUrl = null,
+        bool transparentBg = false)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        var roundedHeight = Math.Max(14, (int)Math.Round(targetHeight));
+        var customHash = string.IsNullOrWhiteSpace(customBadgeDataUrl)
+            ? string.Empty
+            : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(customBadgeDataUrl)));
+
+        var diskPath = FindDiskBadgePath(theme, badgeKey);
+        var diskStamp = diskPath is not null ? GetSafeLastWriteTicks(diskPath) : 0L;
+
+        var cacheKey = string.Create(
+            CultureInfo.InvariantCulture,
+            $"{theme}|{badgeKey.ToLowerInvariant()}|{roundedHeight}|{(transparentBg ? 1 : 0)}|{customHash}|{diskStamp}");
+
+        if (_badgeCache.TryGetValue(cacheKey, out var cached))
+        {
+            return cached;
+        }
+
+        if (_badgeCache.Count >= MaxCacheEntries)
+        {
+            ClearCache();
+        }
+
+        using var bitmap = RenderBadgeBitmap(diskPath, badgeKey, roundedHeight, customBadgeDataUrl, transparentBg);
+        if (bitmap is null)
+        {
+            return null;
+        }
+
+        var image = SKImage.FromBitmap(bitmap);
+        if (image is null)
+        {
+            return null;
+        }
+
+        var stored = _badgeCache.GetOrAdd(cacheKey, image);
+        if (!ReferenceEquals(stored, image))
+        {
+            image.Dispose();
+        }
+
+        return stored;
+    }
+
+    /// <summary>
     /// Loads a badge image for the specified key and theme, or generates a crisp vector fallback if not present on disk.
-    /// Supports custom uploaded data URIs, disk files, embedded resources, and dynamic vector rendering.
+    /// Callers own and must dispose the returned <see cref="SKBitmap"/>.
     /// </summary>
     /// <param name="theme">The theme name.</param>
     /// <param name="badgeKey">The badge key (e.g., "4k", "dv", "hdr", "atmos", "3d", "imax").</param>
@@ -79,7 +197,136 @@ public class ThemeAssetManager
     /// <param name="customBadgeDataUrl">Optional Base64 data URI uploaded by the user.</param>
     /// <param name="transparentBg">Whether to render badge with a transparent background (for use inside unified pill).</param>
     /// <returns>An SKBitmap representing the badge, or null.</returns>
-    public SKBitmap? GetBadge(string theme, string badgeKey, float targetHeight, string? customBadgeDataUrl = null, bool transparentBg = false)
+    public SKBitmap? GetBadge(
+        string theme,
+        string badgeKey,
+        float targetHeight,
+        string? customBadgeDataUrl = null,
+        bool transparentBg = false)
+    {
+        var cachedImage = GetCachedBadgeImage(theme, badgeKey, targetHeight, customBadgeDataUrl, transparentBg);
+        return cachedImage is not null ? SKBitmap.FromImage(cachedImage) : null;
+    }
+
+    /// <summary>
+    /// Clears all cached badge images and disposes their native resources.
+    /// </summary>
+    public void ClearCache()
+    {
+        var keys = new List<string>(_badgeCache.Keys);
+        foreach (var key in keys)
+        {
+            if (_badgeCache.TryRemove(key, out var img))
+            {
+                img.Dispose();
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        ClearCache();
+    }
+
+    /// <summary>
+    /// Generates a vector badge with anti-aliasing and styling.
+    /// </summary>
+    /// <param name="badgeKey">The badge identifier.</param>
+    /// <param name="targetHeight">The height of the badge in pixels.</param>
+    /// <param name="transparentBg">Whether to omit individual capsule backgrounds (for unified pill).</param>
+    /// <returns>A rendered SKBitmap.</returns>
+    public static SKBitmap GenerateVectorBadge(string badgeKey, float targetHeight, bool transparentBg = false)
+    {
+        var height = (int)Math.Max(16, targetHeight);
+
+        return badgeKey.ToLowerInvariant() switch
+        {
+            "4k" => Render4KBadge(height),
+            "1080p" => RenderTextBadge("1080p", height, SKColors.White, transparentBg ? null : new SKColor(0x33, 0x33, 0x33, 0xCC)),
+            "720p" => RenderTextBadge("720p", height, SKColors.White, transparentBg ? null : new SKColor(0x33, 0x33, 0x33, 0xCC)),
+            "sd" => RenderTextBadge("SD", height, SKColors.White, transparentBg ? null : new SKColor(0x33, 0x33, 0x33, 0xCC)),
+            "dv" => RenderDolbyVisionBadge(height, transparentBg),
+            "hdr" => RenderHdrBadge(height),
+            "hdr10" => RenderTextBadge("HDR10", height, new SKColor(0x38, 0xBD, 0xF8), transparentBg ? null : new SKColor(0x0F, 0x17, 0x2A, 0xCC)),
+            "hdr10plus" => RenderTextBadge("HDR10+", height, new SKColor(0x38, 0xBD, 0xF8), transparentBg ? null : new SKColor(0x0F, 0x17, 0x2A, 0xCC)),
+            "hlg" => RenderTextBadge("HLG", height, SKColors.White, transparentBg ? null : new SKColor(0x37, 0x41, 0x51, 0xCC)),
+            "atmos" => RenderTextBadge("ATMOS", height, SKColors.White, transparentBg ? null : new SKColor(0x11, 0x18, 0x27, 0xCC)),
+            "dtsx" => RenderTextBadge("DTS:X", height, new SKColor(0xF9, 0x73, 0x16), transparentBg ? null : new SKColor(0x18, 0x18, 0x1B, 0xCC)),
+            "truehd" => RenderTextBadge("TrueHD", height, SKColors.White, transparentBg ? null : new SKColor(0x1E, 0x29, 0x3B, 0xCC)),
+            "dtshd" => RenderTextBadge("DTS-HD", height, new SKColor(0xFB, 0x92, 0x3C), transparentBg ? null : new SKColor(0x18, 0x18, 0x1B, 0xCC)),
+            "flac" => RenderTextBadge("FLAC", height, SKColors.White, transparentBg ? null : new SKColor(0x18, 0x18, 0x1B, 0xCC)),
+            "3d" => Render3DBadge(height),
+            "imax" => RenderTextBadge("IMAX", height, new SKColor(0x00, 0xA4, 0xE4), transparentBg ? null : new SKColor(0x00, 0x20, 0x40, 0xCC)),
+            "extended" => RenderTextBadge("EXTENDED", height, SKColors.White, transparentBg ? null : new SKColor(0x33, 0x33, 0x33, 0xCC)),
+            "directorscut" => RenderTextBadge("DIRECTOR'S CUT", height, new SKColor(0xF5, 0xC5, 0x18), transparentBg ? null : new SKColor(0x22, 0x1E, 0x10, 0xCC)),
+            "theatrical" => RenderTextBadge("THEATRICAL", height, SKColors.White, transparentBg ? null : new SKColor(0x33, 0x33, 0x33, 0xCC)),
+            "unrated" => RenderTextBadge("UNRATED", height, new SKColor(0xE2, 0x31, 0x33), transparentBg ? null : new SKColor(0x33, 0x10, 0x10, 0xCC)),
+            "specialedition" => RenderTextBadge("SPECIAL EDITION", height, new SKColor(0x5B, 0xC4, 0xF0), transparentBg ? null : new SKColor(0x10, 0x25, 0x35, 0xCC)),
+            "remastered" => RenderTextBadge("REMASTERED", height, new SKColor(0xF5, 0xC5, 0x18), transparentBg ? null : new SKColor(0x28, 0x24, 0x10, 0xCC)),
+            "finalcut" => RenderTextBadge("FINAL CUT", height, SKColors.White, transparentBg ? null : new SKColor(0x33, 0x33, 0x33, 0xCC)),
+            _ => RenderTextBadge(badgeKey.ToUpperInvariant(), height, SKColors.White, transparentBg ? null : new SKColor(0x27, 0x27, 0x2A, 0xCC))
+        };
+    }
+
+    private string? FindDiskBadgePath(string theme, string badgeKey)
+    {
+        var safeTheme = Path.GetFileName(string.IsNullOrWhiteSpace(theme) ? "default" : theme);
+        var safeKey = Path.GetFileName(badgeKey);
+        if (string.IsNullOrWhiteSpace(safeTheme) || string.IsNullOrWhiteSpace(safeKey))
+        {
+            return null;
+        }
+
+        var themeBadgesDir = Path.Combine(ThemesDirectory, safeTheme, "badges");
+        if (!Directory.Exists(themeBadgesDir))
+        {
+            return null;
+        }
+
+        var candidateDiskPaths = new[]
+        {
+            Path.Combine(themeBadgesDir, $"{safeKey}.png"),
+            Path.Combine(themeBadgesDir, "resolution", $"{safeKey}.png"),
+            Path.Combine(themeBadgesDir, "edition", $"{safeKey}.png"),
+            Path.Combine(themeBadgesDir, "audio", $"{safeKey}.png")
+        };
+
+        foreach (var path in candidateDiskPaths)
+        {
+            if (File.Exists(path))
+            {
+                return path;
+            }
+        }
+
+        return null;
+    }
+
+    private static long GetSafeLastWriteTicks(string path)
+    {
+        try
+        {
+            return File.GetLastWriteTimeUtc(path).Ticks;
+        }
+        catch
+        {
+            return 0L;
+        }
+    }
+
+    private static SKBitmap? RenderBadgeBitmap(
+        string? diskPath,
+        string badgeKey,
+        int targetHeight,
+        string? customBadgeDataUrl,
+        bool transparentBg)
     {
         // 1. Check custom uploaded data URI from plugin configuration
         if (!string.IsNullOrWhiteSpace(customBadgeDataUrl))
@@ -93,9 +340,7 @@ public class ThemeAssetManager
                 using var original = SKBitmap.Decode(ms);
                 if (original is not null)
                 {
-                    var scale = targetHeight / original.Height;
-                    var targetWidth = (int)Math.Max(1, Math.Round(original.Width * scale));
-                    return original.Resize(new SKImageInfo(targetWidth, (int)targetHeight), SKFilterQuality.High);
+                    return ResizeToHeight(original, targetHeight);
                 }
             }
             catch
@@ -105,33 +350,20 @@ public class ThemeAssetManager
         }
 
         // 2. Check theme folder on disk
-        var candidateDiskPaths = new[]
+        if (!string.IsNullOrEmpty(diskPath))
         {
-            Path.Combine(ThemesDirectory, theme, "badges", $"{badgeKey}.png"),
-            Path.Combine(ThemesDirectory, theme, "badges", "resolution", $"{badgeKey}.png"),
-            Path.Combine(ThemesDirectory, theme, "badges", "edition", $"{badgeKey}.png"),
-            Path.Combine(ThemesDirectory, theme, "badges", "audio", $"{badgeKey}.png"),
-        };
-
-        foreach (var customPath in candidateDiskPaths)
-        {
-            if (File.Exists(customPath))
+            try
             {
-                try
+                using var stream = File.OpenRead(diskPath);
+                using var original = SKBitmap.Decode(stream);
+                if (original is not null)
                 {
-                    using var stream = File.OpenRead(customPath);
-                    using var original = SKBitmap.Decode(stream);
-                    if (original is not null)
-                    {
-                        var scale = targetHeight / original.Height;
-                        var targetWidth = (int)Math.Max(1, Math.Round(original.Width * scale));
-                        return original.Resize(new SKImageInfo(targetWidth, (int)targetHeight), SKFilterQuality.High);
-                    }
+                    return ResizeToHeight(original, targetHeight);
                 }
-                catch
-                {
-                    // Fall through
-                }
+            }
+            catch
+            {
+                // Fall through
             }
         }
 
@@ -144,9 +376,7 @@ public class ThemeAssetManager
                 using var original = SKBitmap.Decode(resStream);
                 if (original is not null)
                 {
-                    var scale = targetHeight / original.Height;
-                    var targetWidth = (int)Math.Max(1, Math.Round(original.Width * scale));
-                    return original.Resize(new SKImageInfo(targetWidth, (int)targetHeight), SKFilterQuality.High);
+                    return ResizeToHeight(original, targetHeight);
                 }
             }
         }
@@ -157,6 +387,30 @@ public class ThemeAssetManager
 
         // 4. Generate vector badge dynamically
         return GenerateVectorBadge(badgeKey, targetHeight, transparentBg);
+    }
+
+    private static SKBitmap ResizeToHeight(SKBitmap original, int targetHeight)
+    {
+        var scale = (float)targetHeight / original.Height;
+        var targetWidth = (int)Math.Max(1, Math.Round(original.Width * scale));
+        return original.Resize(new SKImageInfo(targetWidth, targetHeight), SKFilterQuality.High);
+    }
+
+    private static SKTypeface ResolveBoldTypeface()
+    {
+        var boldStyle = new SKFontStyle(SKFontStyleWeight.Bold, SKFontStyleWidth.Normal, SKFontStyleSlant.Upright);
+        foreach (var family in PreferredFontFamilies)
+        {
+            var tf = SKTypeface.FromFamilyName(family, boldStyle);
+            if (tf is not null && string.Equals(tf.FamilyName, family, StringComparison.OrdinalIgnoreCase))
+            {
+                return tf;
+            }
+
+            tf?.Dispose();
+        }
+
+        return SKTypeface.FromFamilyName(SKTypeface.Default.FamilyName, boldStyle) ?? SKTypeface.Default;
     }
 
     private static Stream? GetBadgeResourceStream(string badgeKey)
@@ -241,56 +495,15 @@ public class ThemeAssetManager
         return null;
     }
 
-    /// <summary>
-    /// Generates a vector badge with anti-aliasing and styling.
-    /// </summary>
-    /// <param name="badgeKey">The badge identifier.</param>
-    /// <param name="targetHeight">The height of the badge in pixels.</param>
-    /// <param name="transparentBg">Whether to omit individual capsule backgrounds (for unified pill).</param>
-    /// <returns>A rendered SKBitmap.</returns>
-    public static SKBitmap GenerateVectorBadge(string badgeKey, float targetHeight, bool transparentBg = false)
-    {
-        var height = (int)Math.Max(16, targetHeight);
-
-        return badgeKey.ToLowerInvariant() switch
-        {
-            "4k" => Render4KBadge(height),
-            "1080p" => RenderTextBadge("1080p", height, SKColors.White, transparentBg ? null : new SKColor(0x33, 0x33, 0x33, 0xCC)),
-            "720p" => RenderTextBadge("720p", height, SKColors.White, transparentBg ? null : new SKColor(0x33, 0x33, 0x33, 0xCC)),
-            "sd" => RenderTextBadge("SD", height, SKColors.White, transparentBg ? null : new SKColor(0x33, 0x33, 0x33, 0xCC)),
-            "dv" => RenderDolbyVisionBadge(height, transparentBg),
-            "hdr" => RenderHdrBadge(height),
-            "hdr10" => RenderTextBadge("HDR10", height, new SKColor(0x38, 0xBD, 0xF8), transparentBg ? null : new SKColor(0x0F, 0x17, 0x2A, 0xCC)),
-            "hdr10plus" => RenderTextBadge("HDR10+", height, new SKColor(0x38, 0xBD, 0xF8), transparentBg ? null : new SKColor(0x0F, 0x17, 0x2A, 0xCC)),
-            "hlg" => RenderTextBadge("HLG", height, SKColors.White, transparentBg ? null : new SKColor(0x37, 0x41, 0x51, 0xCC)),
-            "atmos" => RenderTextBadge("ATMOS", height, SKColors.White, transparentBg ? null : new SKColor(0x11, 0x18, 0x27, 0xCC)),
-            "dtsx" => RenderTextBadge("DTS:X", height, new SKColor(0xF9, 0x73, 0x16), transparentBg ? null : new SKColor(0x18, 0x18, 0x1B, 0xCC)),
-            "truehd" => RenderTextBadge("TrueHD", height, SKColors.White, transparentBg ? null : new SKColor(0x1E, 0x29, 0x3B, 0xCC)),
-            "dtshd" => RenderTextBadge("DTS-HD", height, new SKColor(0xFB, 0x92, 0x3C), transparentBg ? null : new SKColor(0x18, 0x18, 0x1B, 0xCC)),
-            "flac" => RenderTextBadge("FLAC", height, SKColors.White, transparentBg ? null : new SKColor(0x18, 0x18, 0x1B, 0xCC)),
-            "3d" => Render3DBadge(height),
-            "imax" => RenderTextBadge("IMAX", height, new SKColor(0x00, 0xA4, 0xE4), transparentBg ? null : new SKColor(0x00, 0x20, 0x40, 0xCC)),
-            "extended" => RenderTextBadge("EXTENDED", height, SKColors.White, transparentBg ? null : new SKColor(0x33, 0x33, 0x33, 0xCC)),
-            "directorscut" => RenderTextBadge("DIRECTOR'S CUT", height, new SKColor(0xF5, 0xC5, 0x18), transparentBg ? null : new SKColor(0x22, 0x1E, 0x10, 0xCC)),
-            "theatrical" => RenderTextBadge("THEATRICAL", height, SKColors.White, transparentBg ? null : new SKColor(0x33, 0x33, 0x33, 0xCC)),
-            "unrated" => RenderTextBadge("UNRATED", height, new SKColor(0xE2, 0x31, 0x33), transparentBg ? null : new SKColor(0x33, 0x10, 0x10, 0xCC)),
-            "specialedition" => RenderTextBadge("SPECIAL EDITION", height, new SKColor(0x5B, 0xC4, 0xF0), transparentBg ? null : new SKColor(0x10, 0x25, 0x35, 0xCC)),
-            "remastered" => RenderTextBadge("REMASTERED", height, new SKColor(0xF5, 0xC5, 0x18), transparentBg ? null : new SKColor(0x28, 0x24, 0x10, 0xCC)),
-            "finalcut" => RenderTextBadge("FINAL CUT", height, SKColors.White, transparentBg ? null : new SKColor(0x33, 0x33, 0x33, 0xCC)),
-            _ => RenderTextBadge(badgeKey.ToUpperInvariant(), height, SKColors.White, transparentBg ? null : new SKColor(0x27, 0x27, 0x2A, 0xCC))
-        };
-    }
-
     private static SKBitmap Render4KBadge(int height)
     {
-        // 4K clean bold typography with subtle shadow
         var fontSize = height * 0.85f;
         using var paint = new SKPaint
         {
             Color = SKColors.White,
             IsAntialias = true,
             TextSize = fontSize,
-            Typeface = SKTypeface.FromFamilyName("Arial", SKFontStyleWeight.Bold, SKFontStyleWidth.Normal, SKFontStyleSlant.Upright)
+            Typeface = BoldTypeface
         };
 
         var text = "4K";
@@ -301,13 +514,12 @@ public class ThemeAssetManager
         using var canvas = new SKCanvas(bitmap);
         canvas.Clear(SKColors.Transparent);
 
-        // Draw soft drop shadow for readability over any poster background
         using var shadowPaint = new SKPaint
         {
             Color = new SKColor(0x00, 0x00, 0x00, 0xAA),
             IsAntialias = true,
             TextSize = fontSize,
-            Typeface = paint.Typeface
+            Typeface = BoldTypeface
         };
         canvas.DrawText(text, (height * 0.1f) + 2f, (height * 0.82f) + 2f, shadowPaint);
         canvas.DrawText(text, height * 0.1f, height * 0.82f, paint);
@@ -317,13 +529,12 @@ public class ThemeAssetManager
 
     private static SKBitmap RenderDolbyVisionBadge(int height, bool transparentBg = false)
     {
-        // Renders Dolby Vision icon: [DO][DV] with iconic blue/cyan styling
         var fontSize = height * 0.78f;
         using var paint = new SKPaint
         {
             IsAntialias = true,
             TextSize = fontSize,
-            Typeface = SKTypeface.FromFamilyName("Arial", SKFontStyleWeight.Bold, SKFontStyleWidth.Normal, SKFontStyleSlant.Upright)
+            Typeface = BoldTypeface
         };
 
         var doWidth = paint.MeasureText("DO");
@@ -348,23 +559,20 @@ public class ThemeAssetManager
         }
         else
         {
-            // Subtle shadow when in unified pill
             using var shadowPaint = new SKPaint
             {
                 Color = new SKColor(0x00, 0x00, 0x00, 0xAA),
                 IsAntialias = true,
                 TextSize = fontSize,
-                Typeface = paint.Typeface
+                Typeface = BoldTypeface
             };
             canvas.DrawText("DO", startX + 1.5f, (height * 0.78f) + 1.5f, shadowPaint);
             canvas.DrawText("DV", startX + doWidth + 5.5f, (height * 0.78f) + 1.5f, shadowPaint);
         }
 
-        // DO in Cyan/Blue
         paint.Color = new SKColor(0x38, 0xBD, 0xF8);
         canvas.DrawText("DO", startX, height * 0.78f, paint);
 
-        // DV in Electric Blue
         paint.Color = new SKColor(0x02, 0x84, 0xC7);
         canvas.DrawText("DV", startX + doWidth + 4f, height * 0.78f, paint);
 
@@ -379,7 +587,7 @@ public class ThemeAssetManager
             Color = textColor,
             IsAntialias = true,
             TextSize = fontSize,
-            Typeface = SKTypeface.FromFamilyName("Arial", SKFontStyleWeight.Bold, SKFontStyleWidth.Normal, SKFontStyleSlant.Upright)
+            Typeface = BoldTypeface
         };
 
         var textWidth = paint.MeasureText(text);
@@ -402,13 +610,12 @@ public class ThemeAssetManager
         }
         else
         {
-            // Drop shadow for legibility inside unified transparent pill
             using var shadowPaint = new SKPaint
             {
                 Color = new SKColor(0x00, 0x00, 0x00, 0xAA),
                 IsAntialias = true,
                 TextSize = fontSize,
-                Typeface = paint.Typeface
+                Typeface = BoldTypeface
             };
             canvas.DrawText(text, paddingX + 1.5f, (height * 0.78f) + 1.5f, shadowPaint);
         }
@@ -424,7 +631,7 @@ public class ThemeAssetManager
         {
             IsAntialias = true,
             TextSize = fontSize,
-            Typeface = SKTypeface.FromFamilyName("Arial", SKFontStyleWeight.Bold, SKFontStyleWidth.Normal, SKFontStyleSlant.Upright)
+            Typeface = BoldTypeface
         };
 
         var text = "HDR";
@@ -455,7 +662,7 @@ public class ThemeAssetManager
             Color = SKColors.White,
             IsAntialias = true,
             TextSize = fontSize,
-            Typeface = SKTypeface.FromFamilyName("Arial", SKFontStyleWeight.Bold, SKFontStyleWidth.Normal, SKFontStyleSlant.Upright)
+            Typeface = BoldTypeface
         };
 
         var text3DWidth = textPaint.MeasureText("3D");

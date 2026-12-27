@@ -53,6 +53,16 @@ public class RenderStampTrackerTests
             // 5. Change media info (e.g. upgraded to HDR10+): should need re-render
             var upgradedMediaInfo = new ExtractedMediaInfo(MediaResolution.Uhd4K, VideoHdrType.Hdr10Plus, AudioCodecType.None, 6.3f);
             Assert.True(tracker.NeedsReRender(movie, upgradedMediaInfo, config, null));
+
+            // 6. Record upgraded, then change Edition or Is3D: should trigger re-render
+            tracker.RecordRender(movie, upgradedMediaInfo, config, null);
+            Assert.False(tracker.NeedsReRender(movie, upgradedMediaInfo, config, null));
+
+            var editionChanged = upgradedMediaInfo with { Edition = EditionType.Imax };
+            Assert.True(tracker.NeedsReRender(movie, editionChanged, config, null));
+
+            var threeDChanged = upgradedMediaInfo with { Is3D = true };
+            Assert.True(tracker.NeedsReRender(movie, threeDChanged, config, null));
         }
         finally
         {
