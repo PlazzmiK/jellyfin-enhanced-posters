@@ -289,6 +289,30 @@
                 background: linear-gradient(90deg, #00a4dc 0%, #38bdf8 100%);
                 transition: width 0.3s ease;
             }
+            #EnhancedPostersConfigPage .pe-checkbox-row {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 10px 20px;
+                align-items: center;
+            }
+            #EnhancedPostersConfigPage .pe-checkbox-row label {
+                width: auto !important;
+                display: inline-flex !important;
+                align-items: center;
+                margin: 0 !important;
+            }
+            #EnhancedPostersConfigPage .pe-offsets-pair {
+                display: flex;
+                gap: 14px;
+                flex: 1;
+                min-width: 220px;
+                flex-wrap: wrap;
+            }
+            #EnhancedPostersConfigPage .pe-offsets-pair .inputContainer {
+                flex: 1;
+                min-width: 95px;
+                margin-bottom: 0;
+            }
             @media (max-width: 900px) {
                 #EnhancedPostersConfigPage .pe-layout {
                     flex-direction: column;
@@ -424,18 +448,20 @@
                                                 </div>
                                             </div>
                                         </div>
-                                        <div class="inputContainer" style="flex: 1; min-width: 100px;">
-                                            <label class="inputLabel" for="txtMediaOffsetX">Offset X (px)</label>
-                                            <input is="emby-input" type="number" id="txtMediaOffsetX" min="0" max="200" value="24" />
-                                        </div>
-                                        <div class="inputContainer" style="flex: 1; min-width: 100px;">
-                                            <label class="inputLabel" for="txtMediaOffsetY">Offset Y (px)</label>
-                                            <input is="emby-input" type="number" id="txtMediaOffsetY" min="0" max="200" value="24" />
+                                        <div class="pe-offsets-pair">
+                                            <div class="inputContainer">
+                                                <label class="inputLabel" for="txtMediaOffsetX">Offset X (px)</label>
+                                                <input is="emby-input" type="number" id="txtMediaOffsetX" min="0" max="200" value="24" />
+                                            </div>
+                                            <div class="inputContainer">
+                                                <label class="inputLabel" for="txtMediaOffsetY">Offset Y (px)</label>
+                                                <input is="emby-input" type="number" id="txtMediaOffsetY" min="0" max="200" value="24" />
+                                            </div>
                                         </div>
                                     </div>
 
                                     <h4>Resolution</h4>
-                                    <div style="display: flex; gap: 16px; flex-wrap: wrap;">
+                                    <div class="pe-checkbox-row">
                                         <label><input is="emby-checkbox" type="checkbox" id="chkShow4K" /><span>4K Ultra HD</span></label>
                                         <label><input is="emby-checkbox" type="checkbox" id="chkShow1080p" /><span>1080p FHD</span></label>
                                         <label><input is="emby-checkbox" type="checkbox" id="chkShow720p" /><span>720p HD</span></label>
@@ -443,7 +469,7 @@
                                     </div>
 
                                     <h4 style="margin-top: 14px;">HDR &amp; Video Range</h4>
-                                    <div style="display: flex; gap: 16px; flex-wrap: wrap;">
+                                    <div class="pe-checkbox-row">
                                         <label><input is="emby-checkbox" type="checkbox" id="chkShowDolbyVision" /><span>Dolby Vision</span></label>
                                         <label><input is="emby-checkbox" type="checkbox" id="chkShowHdr10Plus" /><span>HDR10+</span></label>
                                         <label><input is="emby-checkbox" type="checkbox" id="chkShowHdr10" /><span>HDR10</span></label>
@@ -455,7 +481,7 @@
                                     <div class="checkboxContainer" style="margin-bottom: 8px;">
                                         <label><input is="emby-checkbox" type="checkbox" id="chkShowAudioBadges" /><span><strong>Enable Audio Badges</strong></span></label>
                                     </div>
-                                    <div style="display: flex; gap: 16px; flex-wrap: wrap;">
+                                    <div class="pe-checkbox-row">
                                         <label><input is="emby-checkbox" type="checkbox" id="chkShowDolbyAtmos" /><span>Dolby Atmos</span></label>
                                         <label><input is="emby-checkbox" type="checkbox" id="chkShowTrueHd" /><span>TrueHD</span></label>
                                         <label><input is="emby-checkbox" type="checkbox" id="chkShowDtsX" /><span>DTS:X</span></label>
@@ -527,17 +553,19 @@
                                                 </div>
                                             </div>
                                         </div>
-                                        <div class="inputContainer" style="flex: 1; min-width: 100px;">
-                                            <label class="inputLabel" for="txtEditionOffsetX">Offset X (px)</label>
-                                            <input is="emby-input" type="number" id="txtEditionOffsetX" min="0" max="200" value="24" />
-                                        </div>
-                                        <div class="inputContainer" style="flex: 1; min-width: 100px;">
-                                            <label class="inputLabel" for="txtEditionOffsetY">Offset Y (px)</label>
-                                            <input is="emby-input" type="number" id="txtEditionOffsetY" min="0" max="200" value="24" />
+                                        <div class="pe-offsets-pair">
+                                            <div class="inputContainer">
+                                                <label class="inputLabel" for="txtEditionOffsetX">Offset X (px)</label>
+                                                <input is="emby-input" type="number" id="txtEditionOffsetX" min="0" max="200" value="24" />
+                                            </div>
+                                            <div class="inputContainer">
+                                                <label class="inputLabel" for="txtEditionOffsetY">Offset Y (px)</label>
+                                                <input is="emby-input" type="number" id="txtEditionOffsetY" min="0" max="200" value="24" />
+                                            </div>
                                         </div>
                                     </div>
 
-                                    <div style="display: flex; gap: 16px; flex-wrap: wrap;">
+                                    <div class="pe-checkbox-row">
                                         <label><input is="emby-checkbox" type="checkbox" id="chkShowImax" /><span>IMAX</span></label>
                                         <label><input is="emby-checkbox" type="checkbox" id="chkShowExtended" /><span>Extended Cut</span></label>
                                         <label><input is="emby-checkbox" type="checkbox" id="chkShowDirectorsCut" /><span>Director's Cut</span></label>
@@ -597,13 +625,15 @@
                                                 </div>
                                             </div>
                                         </div>
-                                        <div class="inputContainer" style="flex: 1; min-width: 100px;">
-                                            <label class="inputLabel" for="txtThreeDOffsetX">Offset X (px)</label>
-                                            <input is="emby-input" type="number" id="txtThreeDOffsetX" min="0" max="200" value="24" />
-                                        </div>
-                                        <div class="inputContainer" style="flex: 1; min-width: 100px;">
-                                            <label class="inputLabel" for="txtThreeDOffsetY">Offset Y (px)</label>
-                                            <input is="emby-input" type="number" id="txtThreeDOffsetY" min="0" max="200" value="24" />
+                                        <div class="pe-offsets-pair">
+                                            <div class="inputContainer">
+                                                <label class="inputLabel" for="txtThreeDOffsetX">Offset X (px)</label>
+                                                <input is="emby-input" type="number" id="txtThreeDOffsetX" min="0" max="200" value="24" />
+                                            </div>
+                                            <div class="inputContainer">
+                                                <label class="inputLabel" for="txtThreeDOffsetY">Offset Y (px)</label>
+                                                <input is="emby-input" type="number" id="txtThreeDOffsetY" min="0" max="200" value="24" />
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
@@ -657,13 +687,15 @@
                                                 </div>
                                             </div>
                                         </div>
-                                        <div class="inputContainer" style="flex: 1; min-width: 100px;">
-                                            <label class="inputLabel" for="txtRatingOffsetX">Offset X (px)</label>
-                                            <input is="emby-input" type="number" id="txtRatingOffsetX" min="0" max="200" value="24" />
-                                        </div>
-                                        <div class="inputContainer" style="flex: 1; min-width: 100px;">
-                                            <label class="inputLabel" for="txtRatingOffsetY">Offset Y (px)</label>
-                                            <input is="emby-input" type="number" id="txtRatingOffsetY" min="0" max="200" value="24" />
+                                        <div class="pe-offsets-pair">
+                                            <div class="inputContainer">
+                                                <label class="inputLabel" for="txtRatingOffsetX">Offset X (px)</label>
+                                                <input is="emby-input" type="number" id="txtRatingOffsetX" min="0" max="200" value="24" />
+                                            </div>
+                                            <div class="inputContainer">
+                                                <label class="inputLabel" for="txtRatingOffsetY">Offset Y (px)</label>
+                                                <input is="emby-input" type="number" id="txtRatingOffsetY" min="0" max="200" value="24" />
+                                            </div>
                                         </div>
                                     </div>
                                     <p class="fieldDescription" style="margin-top: 10px;">
@@ -1561,7 +1593,7 @@
                         method: "POST",
                         headers: {
                             "Content-Type": "application/json",
-                            "X-Emby-Token": ApiClient.accessToken()
+                            "Authorization": 'MediaBrowser Token="' + ApiClient.accessToken() + '"'
                         },
                         body: JSON.stringify(payload),
                         signal: previewAbortController.signal
@@ -1733,9 +1765,8 @@
                         return def;
                     }
 
-                    var infoPromise = fetch(ApiClient.getUrl("EnhancedPosters/Info"), {
-                        headers: { "X-Emby-Token": ApiClient.accessToken() }
-                    }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+                    var infoPromise = ApiClient.getJSON(ApiClient.getUrl("EnhancedPosters/Info"))
+                        .catch(function () { return null; });
 
                     Promise.all([ApiClient.getPluginConfiguration(pluginId), infoPromise]).then(function (results) {
                         var config = results[0];
@@ -1754,8 +1785,8 @@
 
                         selectedLibraryIds = getCfg(config, "EnabledLibraryIds", "enabledLibraryIds", []) || [];
 
+                        var verBadge = document.getElementById("lblPluginVersion");
                         if (info) {
-                            var verBadge = document.getElementById("lblPluginVersion");
                             if (verBadge && (info.Version || info.version)) {
                                 verBadge.textContent = "v" + (info.Version || info.version);
                             }
@@ -1763,6 +1794,7 @@
                             availableLibraries = info.Libraries || info.libraries || [];
                             populateSampleItemsDropdown(info.SampleItems || info.sampleItems || []);
                         } else {
+                            if (verBadge) verBadge.style.display = "none";
                             populateThemesDropdown(["default"], currentTheme);
                             availableLibraries = [];
                         }

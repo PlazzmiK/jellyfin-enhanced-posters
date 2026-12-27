@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Serialization;
 using EnhancedPosters.Models;
 using MediaBrowser.Model.Plugins;
 
@@ -263,6 +264,7 @@ public class PluginConfiguration : BasePluginConfiguration
     public bool UseGlobalCornerRadiusForRating { get; set; }
 
     /// <summary>Gets the dynamic rating score tiers.</summary>
+    [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
     public Collection<RatingTierEntry> RatingTiers { get; } = new Collection<RatingTierEntry>();
 
     /// <summary>Gets or sets a value indicating whether low-resolution posters are automatically upscaled to standard dimensions.</summary>
@@ -347,9 +349,11 @@ public class PluginConfiguration : BasePluginConfiguration
     public float PillItemSpacing { get; set; }
 
     /// <summary>Gets custom user-uploaded badge image entries (Key and Base64 Data URL).</summary>
+    [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
     public Collection<CustomBadgeEntry> CustomBadges { get; } = new Collection<CustomBadgeEntry>();
 
     /// <summary>Gets the optional list of Jellyfin library folder IDs to process. Empty means all Movie and Series libraries.</summary>
+    [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
     public Collection<string> EnabledLibraryIds { get; } = new Collection<string>();
 
     /// <summary>Gets or sets a value indicating whether newly imported movies and series are enhanced automatically.</summary>

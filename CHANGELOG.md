@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-27
+
+### Fixed
+- **Dashboard API Authentication (401 on Jellyfin 10.11+):** Switched `EnhancedPosters/Info` to `ApiClient.getJSON(...)` and `EnhancedPosters/Preview` to `Authorization: MediaBrowser Token="..."` (replacing deprecated `X-Emby-Token`), fixing the stuck `LOADING...` version badge, library list, theme selector, and live SkiaSharp preview.
+- **Live Preview Collection Binding:** Added `[JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]` to `RatingTiers`, `CustomBadges`, and `EnabledLibraryIds` so unsaved rating tier and custom badge edits render immediately in `POST /EnhancedPosters/Preview`.
+- **Dashboard Layout:** Fixed Offset X/Y alignment beside the 2:3 anchor widget and aligned badge checkboxes horizontally.
+
 ## [1.5.0] - 2026-12-27
 
 ### Added
@@ -118,7 +125,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Interactive configuration dashboard with real-time live preview.
 - One-click restore scheduled task to revert all posters to originals.
 
-[Unreleased]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.5.0...HEAD
+[Unreleased]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.5.1...HEAD
+[1.5.1]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.5.0...1.5.1
 [1.5.0]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.4.2...1.5.0
 [1.4.2]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.4.1...1.4.2
 [1.4.1]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.4.0...1.4.1
