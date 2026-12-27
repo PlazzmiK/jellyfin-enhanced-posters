@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-27
+
+### Changed
+- **Jellyfin-Native Settings UI Overhaul:** Redesigned the plugin configuration page with a sticky top header bar (version badge, unsaved-changes indicator, quick Run Update button, and always-accessible Save button), horizontal Material Icon tabs (**Badges & Layout**, **Pill & Ratings**, **Themes & Assets**, **Library & Tasks**), and neutral translucent surfaces that match Jellyfin's native themes.
+- **Persistent Live SkiaSharp Preview Rail:** Kept the live server-side SkiaSharp preview pinned on the right across all visual tabs (Badges & Layout, Pill & Ratings, and Themes & Assets) with a library item selector and manual refresh button.
+- **Cleaner Layout & Progressive Disclosure:** Consolidated each badge group's anchor picker, offsets, and scale onto a single row, removed redundant anchor dropdowns, collapsed disabled sections automatically, expanded categorized custom badge overrides to 27 keys, and redesigned the Task Runner into a clean action list with a unified progress banner.
+
 ## [1.5.1] - 2026-12-27
 
 ### Fixed
@@ -125,7 +132,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Interactive configuration dashboard with real-time live preview.
 - One-click restore scheduled task to revert all posters to originals.
 
-[Unreleased]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.5.1...HEAD
+[Unreleased]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.6.0...HEAD
+[1.6.0]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.5.1...1.6.0
 [1.5.1]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.5.0...1.5.1
 [1.5.0]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.4.2...1.5.0
 [1.4.2]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.4.1...1.4.2

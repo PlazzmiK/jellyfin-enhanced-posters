@@ -1,7 +1,7 @@
 ---
 name: "Enhanced Posters"
 guid: "e2a4f610-705b-4c59-bfcb-96d54238e88e"
-version: "1.5.1.0"
+version: "1.6.0.0"
 targetAbi: "10.11.10.0"
 framework: "net9.0"
 overview: "Non-destructive poster overlays with media badges and dynamic ratings for Jellyfin."
@@ -13,7 +13,7 @@ imageUrl: "https://raw.githubusercontent.com/PlazzmiK/jellyfin-enhanced-posters/
 artifacts:
   - "EnhancedPosters.dll"
 changelog: |
-  ### Fixed
-  - **Dashboard API Authentication (401 on Jellyfin 10.11+):** Switched `EnhancedPosters/Info` to `ApiClient.getJSON(...)` and `EnhancedPosters/Preview` to `Authorization: MediaBrowser Token="..."` (replacing deprecated `X-Emby-Token`), fixing the stuck `LOADING...` version badge, library list, theme selector, and live SkiaSharp preview.
-  - **Live Preview Collection Binding:** Added `[JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]` to `RatingTiers`, `CustomBadges`, and `EnabledLibraryIds` so unsaved rating tier and custom badge edits render immediately in `POST /EnhancedPosters/Preview`.
-  - **Dashboard Layout:** Fixed Offset X/Y alignment beside the 2:3 anchor widget and aligned badge checkboxes horizontally.
+  ### Changed
+  - **Jellyfin-Native Settings UI Overhaul:** Redesigned the plugin configuration page with a sticky top header bar (version badge, unsaved-changes indicator, quick Run Update button, and always-accessible Save button), horizontal Material Icon tabs (**Badges & Layout**, **Pill & Ratings**, **Themes & Assets**, **Library & Tasks**), and neutral translucent surfaces that match Jellyfin's native themes.
+  - **Persistent Live SkiaSharp Preview Rail:** Kept the live server-side SkiaSharp preview pinned on the right across all visual tabs (Badges & Layout, Pill & Ratings, and Themes & Assets) with a library item selector and manual refresh button.
+  - **Cleaner Layout & Progressive Disclosure:** Consolidated each badge group's anchor picker, offsets, and scale onto a single row, removed redundant anchor dropdowns, collapsed disabled sections automatically, expanded categorized custom badge overrides to 27 keys, and redesigned the Task Runner into a clean action list with a unified progress banner.
