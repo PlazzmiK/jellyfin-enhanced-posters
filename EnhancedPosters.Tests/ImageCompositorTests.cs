@@ -300,17 +300,9 @@ public class ImageCompositorTests
     [Fact]
     public void Composite_GenerateVisualVerificationArtifact()
     {
-        var samplePosterPath = @"C:\Users\Jan\.gemini\antigravity-ide\brain\70da7e80-969c-4c77-8b55-57d5a19b870e\scratch\12angrymen_poster.png";
-        SKBitmap sourceBitmap;
-        if (File.Exists(samplePosterPath))
+        var sourceBitmap = new SKBitmap(1000, 1500);
+        using (var canvas = new SKCanvas(sourceBitmap))
         {
-            using var orig = SKBitmap.Decode(samplePosterPath);
-            sourceBitmap = orig.Resize(new SKImageInfo(1000, 1500), SKFilterQuality.High);
-        }
-        else
-        {
-            sourceBitmap = new SKBitmap(1000, 1500);
-            using var canvas = new SKCanvas(sourceBitmap);
             canvas.Clear(new SKColor(0xF5, 0xF5, 0xF5));
         }
 
@@ -357,12 +349,6 @@ public class ImageCompositorTests
         using (var fs = File.Create(artifactPath))
         {
             resultStream.CopyTo(fs);
-        }
-
-        var brainArtifactDir = @"C:\Users\Jan\.gemini\antigravity-ide\brain\70da7e80-969c-4c77-8b55-57d5a19b870e";
-        if (Directory.Exists(brainArtifactDir))
-        {
-            File.Copy(artifactPath, Path.Combine(brainArtifactDir, "kometa_badges_sample.png"), overwrite: true);
         }
 
         Assert.True(File.Exists(artifactPath));
@@ -500,15 +486,6 @@ public class ImageCompositorTests
             null);
 
         using var resultStream = ImageCompositor.Composite(sourceStream, mediaInfo, config, themeManager);
-        var artifactDir = @"C:\Users\Jan\.gemini\antigravity-ide\brain\70da7e80-969c-4c77-8b55-57d5a19b870e";
-        if (Directory.Exists(artifactDir))
-        {
-            var artifactPath = Path.Combine(artifactDir, "autocrop_verification.png");
-            using var fs = File.Create(artifactPath);
-            resultStream.CopyTo(fs);
-            resultStream.Position = 0;
-        }
-
         using var resultBitmap = SKBitmap.Decode(resultStream);
 
         Assert.NotNull(resultBitmap);
@@ -825,13 +802,8 @@ public class ImageCompositorTests
             HasTrueHdWithAtmos: true);
 
         using var resultStream = ImageCompositor.Composite(sourceStream, mediaInfo, config, themeManager);
-        var artifactDir = @"C:\Users\Jan\.gemini\antigravity-ide\brain\70da7e80-969c-4c77-8b55-57d5a19b870e";
-        if (Directory.Exists(artifactDir))
-        {
-            var previewPath = Path.Combine(artifactDir, "combo_badges_preview_v141.png");
-            using var file = File.Create(previewPath);
-            resultStream.CopyTo(file);
-        }
+        Assert.NotNull(resultStream);
+        Assert.True(resultStream.Length > 0);
     }
 }
 
