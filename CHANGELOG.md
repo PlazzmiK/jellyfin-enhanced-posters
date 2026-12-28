@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0.3] - 2026-12-28
+
+### Changed
+- **Instant Settings Page Load:** Pushed the 20-random-title preview query into SQLite (`ItemSortBy.Random` with `Limit = 20`) instead of hydrating the full library in memory, unblocked `Dashboard.hideLoadingMsg()` from waiting on `GET /EnhancedPosters/Info`, and lazy-loaded + cached `GET /EnhancedPosters/Badges` only when the *Themes & Assets* tab is opened.
+
 ## [1.6.0.2] - 2026-12-28
 
 ### Added
@@ -151,7 +156,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Interactive configuration dashboard with real-time live preview.
 - One-click restore scheduled task to revert all posters to originals.
 
-[Unreleased]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.6.0.2...HEAD
+[Unreleased]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.6.0.3...HEAD
+[1.6.0.3]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.6.0.2...1.6.0.3
 [1.6.0.2]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.6.0.1...1.6.0.2
 [1.6.0.1]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.6.0...1.6.0.1
 [1.6.0]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.5.1...1.6.0

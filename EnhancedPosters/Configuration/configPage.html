@@ -1348,6 +1348,8 @@
                 var pluginId = "e2a4f610-705b-4c59-bfcb-96d54238e88e";
                 var customBadgesData = {};
                 var themeBadgePreviews = {};
+                var themeBadgeCache = {};
+                var assetsTabOpened = false;
                 var ratingTiersData = [];
                 var selectedLibraryIds = [];
                 var availableLibraries = [];
@@ -1474,6 +1476,12 @@
 
                             if (workspace) {
                                 workspace.classList.toggle("full-width", targetTabId === "tabSystem");
+                            }
+
+                            if (targetTabId === "tabAssets") {
+                                assetsTabOpened = true;
+                                var activeTheme = (document.getElementById("selectTheme") || {}).value || "default";
+                                loadThemeBadgePreviews(activeTheme);
                             }
                         });
                     });
@@ -1636,10 +1644,20 @@
                 function loadThemeBadgePreviews(themeName) {
                     if (!window.ApiClient) return;
                     var effectiveTheme = themeName || "default";
+                    if (themeBadgeCache[effectiveTheme]) {
+                        themeBadgePreviews = themeBadgeCache[effectiveTheme];
+                        renderBadgeManager();
+                        return;
+                    }
+
                     var url = ApiClient.getUrl("EnhancedPosters/Badges?theme=" + encodeURIComponent(effectiveTheme));
                     ApiClient.getJSON(url).then(function (map) {
-                        themeBadgePreviews = map || {};
-                        renderBadgeManager();
+                        themeBadgeCache[effectiveTheme] = map || {};
+                        var currentTheme = (document.getElementById("selectTheme") || {}).value || "default";
+                        if (currentTheme === effectiveTheme) {
+                            themeBadgePreviews = themeBadgeCache[effectiveTheme];
+                            renderBadgeManager();
+                        }
                     }).catch(function () {});
                 }
 
@@ -2302,36 +2320,41 @@
                         });
                     }
 
-                    var infoPromise = ApiClient.getJSON(ApiClient.getUrl("EnhancedPosters/Info"))
-                        .catch(function () { return null; });
-
                     isLoadingConfig = true;
 
-                    Promise.all([ApiClient.getPluginConfiguration(pluginId), infoPromise]).then(function (results) {
-                        var config = results[0];
-                        var info = results[1];
-
-                        var verBadge = document.getElementById("lblPluginVersion");
-                        var availableThemes = ["default"];
-                        if (info) {
-                            if (verBadge && (info.Version || info.version)) {
-                                verBadge.textContent = "v" + (info.Version || info.version);
-                                verBadge.style.display = "inline-block";
-                            }
-                            availableThemes = info.Themes || info.themes || ["default"];
-                            availableLibraries = info.Libraries || info.libraries || [];
-                            populateSampleItemsDropdown(info.SampleItems || info.sampleItems || []);
-                        } else {
-                            if (verBadge) verBadge.style.display = "none";
-                            availableLibraries = [];
-                        }
-
-                        applyConfigToForm(config, availableThemes);
-                        loadThemeBadgePreviews(document.getElementById("selectTheme").value);
+                    // Load plugin config immediately and unblock the UI without waiting on /Info
+                    ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                        var currentTheme = getCfg(config, "Theme", "theme", "default");
+                        applyConfigToForm(config, [currentTheme || "default"]);
                         setDirty(false);
                         isLoadingConfig = false;
-                        requestLivePreview();
                         Dashboard.hideLoadingMsg();
+                        requestLivePreview();
+
+                        if (assetsTabOpened) {
+                            loadThemeBadgePreviews(document.getElementById("selectTheme").value);
+                        }
+                    });
+
+                    // Hydrate version, themes, libraries, and 20 random preview titles asynchronously
+                    ApiClient.getJSON(ApiClient.getUrl("EnhancedPosters/Info")).then(function (info) {
+                        if (!info) return;
+                        var verBadge = document.getElementById("lblPluginVersion");
+                        if (verBadge && (info.Version || info.version)) {
+                            verBadge.textContent = "v" + (info.Version || info.version);
+                            verBadge.style.display = "inline-block";
+                        }
+
+                        var currentTheme = (document.getElementById("selectTheme") || {}).value || "default";
+                        populateThemesDropdown(info.Themes || info.themes || ["default"], currentTheme);
+
+                        availableLibraries = info.Libraries || info.libraries || [];
+                        renderLibraryFilter();
+
+                        populateSampleItemsDropdown(info.SampleItems || info.sampleItems || []);
+                    }).catch(function () {
+                        var verBadge = document.getElementById("lblPluginVersion");
+                        if (verBadge) verBadge.style.display = "none";
                     });
                 });
 

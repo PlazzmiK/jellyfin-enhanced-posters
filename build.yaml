@@ -1,7 +1,7 @@
 ---
 name: "Enhanced Posters"
 guid: "e2a4f610-705b-4c59-bfcb-96d54238e88e"
-version: "1.6.0.2"
+version: "1.6.0.3"
 targetAbi: "10.11.10.0"
 framework: "net9.0"
 overview: "Non-destructive poster overlays with media badges and dynamic ratings for Jellyfin."
@@ -13,6 +13,5 @@ imageUrl: "https://raw.githubusercontent.com/PlazzmiK/jellyfin-enhanced-posters/
 artifacts:
   - "EnhancedPosters.dll"
 changelog: |
-  ### Added
-  - **Live Active Badge Thumbnails (`GET /EnhancedPosters/Badges`):** The *Themes & Assets* tab now renders the actual active PNG badge image for all 27 badge keys directly from your selected theme (or custom upload) and refreshes live when switching themes.
-  - **Revert to Theme Defaults:** Added a `Custom` indicator and per-badge **Revert to theme default** button, plus a **Revert All to Theme** action to restore all custom overrides back to the active/default theme in one click.
+  ### Changed
+  - **Instant Settings Page Load:** Pushed the 20-random-title preview query into SQLite (`ItemSortBy.Random` with `Limit = 20`) instead of hydrating the full library in memory, unblocked `Dashboard.hideLoadingMsg()` from waiting on `GET /EnhancedPosters/Info`, and lazy-loaded + cached `GET /EnhancedPosters/Badges` only when the *Themes & Assets* tab is opened.
