@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
@@ -275,6 +276,7 @@ public sealed class ThemeAssetManager : IDisposable
         };
     }
 
+    [SuppressMessage("Security", "CA3003:Review code for file path injection vulnerabilities", Justification = "Theme and badgeKey are stripped with Path.GetFileName and resolved full paths are verified to stay under ThemesDirectory.")]
     private string? FindDiskBadgePath(string theme, string badgeKey)
     {
         var safeTheme = Path.GetFileName(string.IsNullOrWhiteSpace(theme) ? "default" : theme);
@@ -284,8 +286,9 @@ public sealed class ThemeAssetManager : IDisposable
             return null;
         }
 
-        var themeBadgesDir = Path.Combine(ThemesDirectory, safeTheme, "badges");
-        if (!Directory.Exists(themeBadgesDir))
+        var themesRoot = Path.GetFullPath(ThemesDirectory) + Path.DirectorySeparatorChar;
+        var themeBadgesDir = Path.GetFullPath(Path.Combine(ThemesDirectory, safeTheme, "badges"));
+        if (!themeBadgesDir.StartsWith(themesRoot, StringComparison.OrdinalIgnoreCase) || !Directory.Exists(themeBadgesDir))
         {
             return null;
         }
@@ -300,9 +303,10 @@ public sealed class ThemeAssetManager : IDisposable
 
         foreach (var path in candidateDiskPaths)
         {
-            if (File.Exists(path))
+            var fullPath = Path.GetFullPath(path);
+            if (fullPath.StartsWith(themesRoot, StringComparison.OrdinalIgnoreCase) && File.Exists(fullPath))
             {
-                return path;
+                return fullPath;
             }
         }
 
@@ -321,6 +325,7 @@ public sealed class ThemeAssetManager : IDisposable
         }
     }
 
+    [SuppressMessage("Security", "CA3003:Review code for file path injection vulnerabilities", Justification = "diskPath is validated by FindDiskBadgePath to reside strictly inside ThemesDirectory.")]
     private static SKBitmap? RenderBadgeBitmap(
         string? diskPath,
         string badgeKey,

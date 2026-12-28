@@ -32,6 +32,16 @@ namespace EnhancedPosters.Api;
 [Authorize(Policy = Policies.RequiresElevation)]
 public class EnhancedPostersController : ControllerBase
 {
+    private static readonly string[] DefaultPreviewBadgeKeys =
+    [
+        "4k", "1080p", "720p", "sd",
+        "dv", "hdr", "hdr10", "hdr10plus", "hlg",
+        "4kdv", "4khdr", "4kdvhdr",
+        "atmos", "truehd", "truehd_atmos", "dtsx", "dtshd", "flac",
+        "3d", "imax", "extended", "directorscut", "theatrical",
+        "unrated", "specialedition", "remastered", "finalcut"
+    ];
+
     private readonly ILibraryManager _libraryManager;
     private readonly ThemeAssetManager _themeManager;
     private readonly PosterBackupManager _backupManager;
@@ -115,6 +125,48 @@ public class EnhancedPostersController : ControllerBase
             Libraries = libraries,
             SampleItems = sampleItems
         });
+    }
+
+    /// <summary>
+    /// Returns base64 PNG thumbnails of the active theme's badges for the requested keys.
+    /// </summary>
+    /// <param name="theme">The theme folder name (defaults to "default").</param>
+    /// <param name="keys">Optional comma-separated list of badge keys.</param>
+    /// <returns>A dictionary mapping badge key to PNG data URI.</returns>
+    [HttpGet("Badges")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public ActionResult<Dictionary<string, string>> GetThemeBadges(
+        [FromQuery] string? theme = null,
+        [FromQuery] string? keys = null)
+    {
+        var effectiveTheme = string.IsNullOrWhiteSpace(theme) ? "default" : theme.Trim();
+        var keyList = string.IsNullOrWhiteSpace(keys)
+            ? DefaultPreviewBadgeKeys
+            : keys.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var rawKey in keyList)
+        {
+            var key = rawKey.ToLowerInvariant();
+            if (result.ContainsKey(key))
+            {
+                continue;
+            }
+
+            var img = _themeManager.GetCachedBadgeImage(effectiveTheme, key, 44f, customBadgeDataUrl: null, transparentBg: true);
+            if (img is null)
+            {
+                continue;
+            }
+
+            using var data = img.Encode(SKEncodedImageFormat.Png, 100);
+            if (data is not null)
+            {
+                result[key] = "data:image/png;base64," + Convert.ToBase64String(data.ToArray());
+            }
+        }
+
+        return Ok(result);
     }
 
     /// <summary>

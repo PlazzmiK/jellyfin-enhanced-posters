@@ -148,4 +148,53 @@ public class EnhancedPostersControllerTests
             }
         }
     }
+
+    [Fact]
+    public void GetThemeBadges_ReturnsBase64PngsForRequestedKeys()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "posters_badges_test_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+
+        try
+        {
+            var mockPaths = new Mock<IApplicationPaths>();
+            mockPaths.Setup(p => p.PluginConfigurationsPath).Returns(tempDir);
+
+            var mockLibraryManager = new Mock<ILibraryManager>();
+            var mockProviderManager = new Mock<IProviderManager>();
+            var mockHttpFactory = new Mock<IHttpClientFactory>();
+            using var themeManager = new ThemeAssetManager(mockPaths.Object);
+            var backupManager = new PosterBackupManager(mockPaths.Object, mockHttpFactory.Object, NullLogger<PosterBackupManager>.Instance);
+            var stampTracker = new RenderStampTracker(mockPaths.Object, NullLogger<RenderStampTracker>.Instance);
+            var processingService = new PosterProcessingService(
+                mockLibraryManager.Object,
+                mockProviderManager.Object,
+                backupManager,
+                stampTracker,
+                themeManager,
+                NullLogger<PosterProcessingService>.Instance);
+
+            var controller = new EnhancedPostersController(
+                mockLibraryManager.Object,
+                themeManager,
+                backupManager,
+                processingService);
+
+            var actionResult = controller.GetThemeBadges("default", "4k,3d,imax");
+            var okResult = Assert.IsType<OkObjectResult>(actionResult.Result);
+            var map = Assert.IsType<Dictionary<string, string>>(okResult.Value);
+
+            Assert.Equal(3, map.Count);
+            Assert.StartsWith("data:image/png;base64,", map["4k"], StringComparison.Ordinal);
+            Assert.StartsWith("data:image/png;base64,", map["3d"], StringComparison.Ordinal);
+            Assert.StartsWith("data:image/png;base64,", map["imax"], StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, true);
+            }
+        }
+    }
 }

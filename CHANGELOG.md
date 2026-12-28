@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0.2] - 2026-12-28
+
+### Added
+- **Live Active Badge Thumbnails (`GET /EnhancedPosters/Badges`):** The *Themes & Assets* tab now renders the actual active PNG badge image for all 27 badge keys directly from your selected theme (or custom upload) and refreshes live when switching themes.
+- **Revert to Theme Defaults:** Added a `Custom` indicator and per-badge **Revert to theme default** button, plus a **Revert All to Theme** action to restore all custom overrides back to the active/default theme in one click.
+
 ## [1.6.0.1] - 2026-12-28
 
 ### Added
@@ -145,7 +151,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Interactive configuration dashboard with real-time live preview.
 - One-click restore scheduled task to revert all posters to originals.
 
-[Unreleased]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.6.0.1...HEAD
+[Unreleased]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.6.0.2...HEAD
+[1.6.0.2]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.6.0.1...1.6.0.2
 [1.6.0.1]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.6.0...1.6.0.1
 [1.6.0]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.5.1...1.6.0
 [1.5.1]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.5.0...1.5.1

@@ -552,11 +552,13 @@
                 flex-shrink: 0;
             }
             #EnhancedPostersConfigPage .ep-badge-thumb {
-                width: 56px;
-                height: 28px;
-                border-radius: 4px;
-                background: rgba(0, 0, 0, 0.45);
-                border: 1px dashed rgba(255, 255, 255, 0.18);
+                width: 76px;
+                height: 34px;
+                padding: 4px 6px;
+                box-sizing: border-box;
+                border-radius: 5px;
+                background: rgba(0, 0, 0, 0.62);
+                border: 1px solid rgba(255, 255, 255, 0.14);
                 display: flex;
                 align-items: center;
                 justify-content: center;
@@ -565,10 +567,26 @@
                 font-weight: 700;
                 color: rgba(255, 255, 255, 0.5);
             }
+            #EnhancedPostersConfigPage .ep-badge-thumb.is-custom {
+                border-color: rgba(0, 164, 220, 0.6);
+            }
             #EnhancedPostersConfigPage .ep-badge-thumb img {
                 max-width: 100%;
                 max-height: 100%;
                 object-fit: contain;
+            }
+            #EnhancedPostersConfigPage .ep-custom-tag {
+                display: inline-block;
+                margin-left: 6px;
+                padding: 1px 6px;
+                border-radius: 999px;
+                font-size: 10px;
+                font-weight: 600;
+                font-family: inherit;
+                background: rgba(0, 164, 220, 0.18);
+                border: 1px solid rgba(0, 164, 220, 0.4);
+                color: #38bdf8;
+                vertical-align: middle;
             }
 
             /* Task Runner List */
@@ -1100,11 +1118,15 @@
                                 <div class="ep-card-head">
                                     <h2 class="ep-card-title">
                                         <span class="material-icons" aria-hidden="true">upload_file</span>
-                                        <span>Custom Badge Overrides</span>
+                                        <span>Active Badges &amp; Custom Overrides</span>
                                     </h2>
+                                    <button type="button" is="emby-button" id="btnResetAllBadges" class="emby-button ep-btn-danger ep-btn-inline" style="display: none; height: 30px; font-size: 12px; padding: 0 10px;">
+                                        <span class="material-icons" aria-hidden="true" style="font-size: 15px;">restore</span>
+                                        <span>Revert All to Theme</span>
+                                    </button>
                                 </div>
                                 <p class="ep-card-subtitle">
-                                    Upload PNG, WebP, or JPEG images to replace individual badge assets directly from your browser.
+                                    Displays the currently active image for each badge from your selected theme (or your custom upload). Upload PNG, WebP, or JPEG to override, or revert back to the theme default at any time.
                                 </p>
                                 <div id="badgeManagerContainer"></div>
                             </div>
@@ -1325,6 +1347,7 @@
             (function () {
                 var pluginId = "e2a4f610-705b-4c59-bfcb-96d54238e88e";
                 var customBadgesData = {};
+                var themeBadgePreviews = {};
                 var ratingTiersData = [];
                 var selectedLibraryIds = [];
                 var availableLibraries = [];
@@ -1610,10 +1633,26 @@
                     }
                 }
 
+                function loadThemeBadgePreviews(themeName) {
+                    if (!window.ApiClient) return;
+                    var effectiveTheme = themeName || "default";
+                    var url = ApiClient.getUrl("EnhancedPosters/Badges?theme=" + encodeURIComponent(effectiveTheme));
+                    ApiClient.getJSON(url).then(function (map) {
+                        themeBadgePreviews = map || {};
+                        renderBadgeManager();
+                    }).catch(function () {});
+                }
+
                 function renderBadgeManager() {
                     var container = document.getElementById("badgeManagerContainer");
                     if (!container) return;
                     container.innerHTML = "";
+
+                    var resetAllBtn = document.getElementById("btnResetAllBadges");
+                    var customCount = Object.keys(customBadgesData).length;
+                    if (resetAllBtn) {
+                        resetAllBtn.style.display = customCount > 0 ? "inline-flex" : "none";
+                    }
 
                     badgeGroups.forEach(function (group) {
                         var header = document.createElement("div");
@@ -1628,21 +1667,25 @@
                             var card = document.createElement("div");
                             card.className = "ep-badge-item";
 
+                            var customData = customBadgesData[item.key];
+                            var themeData = themeBadgePreviews[item.key];
+                            var activeSrc = customData || themeData;
+
                             var meta = document.createElement("div");
                             meta.className = "ep-badge-meta";
                             meta.innerHTML =
                                 '<div class="ep-badge-name">' + item.label + '</div>' +
-                                '<div class="ep-badge-key">' + item.key + '</div>';
+                                '<div class="ep-badge-key">' + item.key + (customData ? '<span class="ep-custom-tag">Custom</span>' : '') + '</div>';
 
                             var actions = document.createElement("div");
                             actions.className = "ep-badge-actions";
 
                             var thumb = document.createElement("div");
-                            thumb.className = "ep-badge-thumb";
-                            var customData = customBadgesData[item.key];
-                            if (customData) {
+                            thumb.className = "ep-badge-thumb" + (customData ? " is-custom" : "");
+                            if (activeSrc) {
                                 var img = document.createElement("img");
-                                img.src = customData;
+                                img.src = activeSrc;
+                                img.alt = item.label;
                                 thumb.appendChild(img);
                             } else {
                                 thumb.textContent = item.fallback;
@@ -1677,8 +1720,8 @@
                                 var resetBtn = document.createElement("button");
                                 resetBtn.type = "button";
                                 resetBtn.className = "ep-icon-btn";
-                                resetBtn.title = "Reset to default";
-                                resetBtn.innerHTML = '<span class="material-icons" aria-hidden="true">close</span>';
+                                resetBtn.title = "Revert to theme default";
+                                resetBtn.innerHTML = '<span class="material-icons" aria-hidden="true">restore</span>';
                                 resetBtn.addEventListener("click", function () {
                                     delete customBadgesData[item.key];
                                     renderBadgeManager();
@@ -2099,6 +2142,7 @@
                                     var existingThemes = Array.from(document.querySelectorAll("#selectTheme option")).map(function (o) { return o.value; });
                                     isLoadingConfig = true;
                                     applyConfigToForm(parsed, existingThemes);
+                                    loadThemeBadgePreviews(document.getElementById("selectTheme").value);
                                     isLoadingConfig = false;
                                     setDirty(true);
                                     requestLivePreview();
@@ -2230,6 +2274,23 @@
                             });
                         }
 
+                        var themeSelect = document.getElementById("selectTheme");
+                        if (themeSelect) {
+                            themeSelect.addEventListener("change", function () {
+                                loadThemeBadgePreviews(this.value);
+                            });
+                        }
+
+                        var resetAllBadgesBtn = document.getElementById("btnResetAllBadges");
+                        if (resetAllBadgesBtn) {
+                            resetAllBadgesBtn.addEventListener("click", function () {
+                                if (!confirm("Revert all custom badge overrides back to the active theme's originals?")) return;
+                                customBadgesData = {};
+                                renderBadgeManager();
+                                onFormChanged();
+                            });
+                        }
+
                         var pageEl = document.getElementById("EnhancedPostersConfigPage");
                         pageEl.addEventListener("input", function (e) {
                             if (e.target && (e.target.id === "selectPreviewItem" || e.target.id === "fileImportSettings")) return;
@@ -2266,6 +2327,7 @@
                         }
 
                         applyConfigToForm(config, availableThemes);
+                        loadThemeBadgePreviews(document.getElementById("selectTheme").value);
                         setDirty(false);
                         isLoadingConfig = false;
                         requestLivePreview();
