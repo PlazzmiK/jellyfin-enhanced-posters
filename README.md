@@ -5,6 +5,7 @@
 # Enhanced Posters
 
 [![Release](https://img.shields.io/github/v/release/PlazzmiK/jellyfin-enhanced-posters?style=flat-square&logo=github&logoColor=F43F5E&label=Release&color=F43F5E)](https://github.com/PlazzmiK/jellyfin-enhanced-posters/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/PlazzmiK/jellyfin-enhanced-posters/total?style=flat-square&logo=github&logoColor=00A4DC&label=Downloads&color=00A4DC)](https://github.com/PlazzmiK/jellyfin-enhanced-posters/releases)
 [![Pipeline](https://img.shields.io/github/actions/workflow/status/PlazzmiK/jellyfin-enhanced-posters/CI.yml?branch=master&style=flat-square&logo=githubactions&logoColor=8B5CF6&label=Pipeline&color=8B5CF6)](https://github.com/PlazzmiK/jellyfin-enhanced-posters/actions/workflows/CI.yml)
 [![License](https://img.shields.io/github/license/PlazzmiK/jellyfin-enhanced-posters?style=flat-square&label=License&color=14B8A6&logo=opensourceinitiative&logoColor=14B8A6)](./LICENSE.md)
 
