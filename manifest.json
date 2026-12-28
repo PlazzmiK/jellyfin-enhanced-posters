@@ -9,6 +9,14 @@
         "imageUrl": "https://raw.githubusercontent.com/PlazzmiK/jellyfin-enhanced-posters/master/Assets/Catalog.png",
         "versions": [
             {
+                "version": "1.6.0.2",
+                "changelog": "### Added\n- **Live Active Badge Thumbnails (`GET /EnhancedPosters/Badges`):** The *Themes & Assets* tab now renders the actual active PNG badge image for all 27 badge keys directly from your selected theme (or custom upload) and refreshes live when switching themes.\n- **Revert to Theme Defaults:** Added a `Custom` indicator and per-badge **Revert to theme default** button, plus a **Revert All to Theme** action to restore all custom overrides back to the active/default theme in one click.\n",
+                "targetAbi": "10.11.10.0",
+                "sourceUrl": "https://github.com/PlazzmiK/jellyfin-enhanced-posters/releases/download/1.6.0.2/enhanced-posters_1.6.0.2.zip",
+                "checksum": "fef6ad7977c8872d44b5accee9a2ebcf",
+                "timestamp": "2026-12-28T11:36:19Z"
+            },
+            {
                 "version": "1.6.0.1",
                 "changelog": "### Added\n- **Export & Import Settings:** Added JSON configuration export (`enhanced-posters-settings.json`) and import under *Library & Tasks* so badge layouts, pill styling, rating tiers, and custom badges can be backed up or transferred easily.\n\n### Changed\n- **Plugin Icon:** Switched the Jellyfin sidebar and settings header icon from `photo_library` to `auto_awesome`.\n- **Random Preview Picker:** Live preview dropdown now selects 20 random Movies/Series from across the entire library instead of only the first alphabetically.\n- **Cleaner Preview Card:** Removed the static `\"Rendered live by SkiaSharp\"` footer caption below the live preview image.\n\n### Fixed\n- **3D Badge Scaling:** Removed the baked-in translucent pill padding from `3d.png` (`300\u00d798` \u2192 `238\u00d756`) so the 3D glasses icon and text render at full height matching `IMAX`, `4K`, and other badges inside the unified pill.\n",
                 "targetAbi": "10.11.10.0",
