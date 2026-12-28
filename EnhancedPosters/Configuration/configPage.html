@@ -644,7 +644,7 @@
                 <div class="ep-topbar">
                     <div class="ep-topbar-left">
                         <div class="ep-brand-mark">
-                            <span class="material-icons" aria-hidden="true">photo_library</span>
+                            <span class="material-icons" aria-hidden="true">auto_awesome</span>
                         </div>
                         <div class="ep-title-group">
                             <h1 class="ep-title">Enhanced Posters</h1>
@@ -1265,6 +1265,31 @@
                                     </div>
                                 </div>
                             </div>
+
+                            <!-- Configuration Export / Import -->
+                            <div class="ep-card">
+                                <div class="ep-card-head">
+                                    <h2 class="ep-card-title">
+                                        <span class="material-icons" aria-hidden="true">import_export</span>
+                                        <span>Export &amp; Import Settings</span>
+                                    </h2>
+                                </div>
+                                <p class="ep-card-subtitle">
+                                    Export your current badge layout, pill styling, rating tiers, and custom badges as a JSON file, or import a saved configuration.
+                                </p>
+                                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                                    <button type="button" is="emby-button" id="btnExportSettings" class="emby-button ep-btn-secondary ep-btn-inline">
+                                        <span class="material-icons" aria-hidden="true">download</span>
+                                        <span>Export JSON</span>
+                                    </button>
+                                    <label class="emby-button ep-btn-secondary ep-btn-inline" style="cursor: pointer; display: inline-flex; align-items: center;">
+                                        <span class="material-icons" aria-hidden="true">upload</span>
+                                        <span>Import JSON</span>
+                                        <input type="file" id="fileImportSettings" accept=".json,application/json" style="display: none;" />
+                                    </label>
+                                    <span id="lblImportExportStatus" style="font-size: 12px; color: rgba(255,255,255,0.65);"></span>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
@@ -1286,10 +1311,10 @@
                                 </select>
                             </div>
                             <div class="ep-preview-frame">
-                                <img id="imgLivePreview" alt="Live SkiaSharp poster preview" />
+                                <img id="imgLivePreview" alt="Live poster preview" />
                                 <div id="previewLoadingOverlay" class="ep-preview-spinner">Rendering…</div>
                             </div>
-                            <div id="previewStatusNote" class="ep-preview-note">Rendered live by SkiaSharp</div>
+                            <div id="previewStatusNote" class="ep-preview-note" style="display: none;"></div>
                         </div>
                     </aside>
                 </div>
@@ -1902,13 +1927,191 @@
                             currentPreviewObjectUrl = URL.createObjectURL(blob);
                             img.src = currentPreviewObjectUrl;
                         }
-                        if (note) note.textContent = "Rendered live by SkiaSharp";
+                        if (note) {
+                            note.textContent = "";
+                            note.style.display = "none";
+                        }
                     }).catch(function (err) {
                         if (err && err.name === "AbortError") return;
-                        if (note) note.textContent = "Preview unavailable (" + (err ? err.message : "error") + ")";
+                        if (note) {
+                            note.textContent = "Preview unavailable (" + (err ? err.message : "error") + ")";
+                            note.style.display = "block";
+                        }
                     }).finally(function () {
                         if (spinner) spinner.classList.remove("visible");
                     });
+                }
+
+                function applyConfigToForm(config, availableThemes) {
+                    document.getElementById("chkSaveOriginalBesideMedia").checked = getCfg(config, "SaveOriginalBesideMedia", "saveOriginalBesideMedia", true);
+                    document.getElementById("chkAutoCropToPortraitRatio").checked = getCfg(config, "AutoCropToPortraitRatio", "autoCropToPortraitRatio", true);
+                    document.getElementById("chkResizeLowResolutionPosters").checked = getCfg(config, "ResizeLowResolutionPosters", "resizeLowResolutionPosters", true);
+                    document.getElementById("chkAutoEnhanceOnLibraryImport").checked = getCfg(config, "AutoEnhanceOnLibraryImport", "autoEnhanceOnLibraryImport", false);
+
+                    var targetW = getCfg(config, "TargetPosterWidth", "targetPosterWidth", 1000);
+                    document.getElementById("selectTargetResolution").value = targetW >= 2000 ? "2000x3000" : "1000x1500";
+                    document.getElementById("selectSource").value = getCfg(config, "Source", "source", "LocalFirst");
+
+                    var currentTheme = getCfg(config, "Theme", "theme", "default");
+                    selectedLibraryIds = getCfg(config, "EnabledLibraryIds", "enabledLibraryIds", []) || [];
+                    populateThemesDropdown(availableThemes, currentTheme);
+                    renderLibraryFilter();
+
+                    document.getElementById("chkCombineBadgesInPill").checked = getCfg(config, "CombineBadgesInPill", "combineBadgesInPill", true);
+                    document.getElementById("colPillBackground").value = getCfg(config, "PillBackgroundColor", "pillBackgroundColor", "#000000");
+                    document.getElementById("rngPillOpacity").value = getCfg(config, "PillBackgroundOpacity", "pillBackgroundOpacity", 0.65);
+                    document.getElementById("txtPillCornerRadius").value = getCfg(config, "PillCornerRadius", "pillCornerRadius", 10);
+                    document.getElementById("txtPillPaddingX").value = getCfg(config, "PillPaddingX", "pillPaddingX", 14);
+                    document.getElementById("txtPillPaddingY").value = getCfg(config, "PillPaddingY", "pillPaddingY", 10);
+                    document.getElementById("txtPillItemSpacing").value = getCfg(config, "PillItemSpacing", "pillItemSpacing", 14);
+
+                    var resOn = getCfg(config, "ShowResolutionBadges", "showResolutionBadges", true);
+                    var vrOn = getCfg(config, "ShowVideoRangeBadges", "showVideoRangeBadges", true);
+                    document.getElementById("chkShowMediaBadges").checked = resOn || vrOn;
+                    document.getElementById("chkShow4K").checked = getCfg(config, "Show4K", "show4K", true);
+                    document.getElementById("chkShow1080p").checked = getCfg(config, "Show1080p", "show1080p", false);
+                    document.getElementById("chkShow720p").checked = getCfg(config, "Show720p", "show720p", true);
+                    document.getElementById("chkShowSD").checked = getCfg(config, "ShowSD", "showSD", false);
+
+                    document.getElementById("chkShowDolbyVision").checked = getCfg(config, "ShowDolbyVision", "showDolbyVision", true);
+                    document.getElementById("chkShowHdr10Plus").checked = getCfg(config, "ShowHdr10Plus", "showHdr10Plus", true);
+                    document.getElementById("chkShowHdr10").checked = getCfg(config, "ShowHdr10", "showHdr10", true);
+                    document.getElementById("chkShowHdr").checked = getCfg(config, "ShowHdr", "showHdr", true);
+                    document.getElementById("chkShowHlg").checked = getCfg(config, "ShowHlg", "showHlg", false);
+
+                    document.getElementById("chkShowAudioBadges").checked = getCfg(config, "ShowAudioBadges", "showAudioBadges", false);
+                    document.getElementById("chkShowDolbyAtmos").checked = getCfg(config, "ShowDolbyAtmos", "showDolbyAtmos", true);
+                    document.getElementById("chkShowTrueHd").checked = getCfg(config, "ShowTrueHd", "showTrueHd", false);
+                    document.getElementById("chkShowDtsX").checked = getCfg(config, "ShowDtsX", "showDtsX", true);
+                    document.getElementById("chkShowDtsHdMa").checked = getCfg(config, "ShowDtsHdMa", "showDtsHdMa", false);
+                    document.getElementById("chkShowFlac").checked = getCfg(config, "ShowFlac", "showFlac", false);
+                    document.getElementById("chkPreferCombinedResolutionAndHdrBadges").checked = getCfg(config, "PreferCombinedResolutionAndHdrBadges", "preferCombinedResolutionAndHdrBadges", true);
+                    document.getElementById("chkPreferCombinedAudioBadges").checked = getCfg(config, "PreferCombinedAudioBadges", "preferCombinedAudioBadges", true);
+
+                    document.getElementById("valMediaAnchor").value = getCfg(config, "MediaBadgesAnchor", "mediaBadgesAnchor", "BottomLeft");
+                    document.getElementById("txtMediaOffsetX").value = getCfg(config, "MediaBadgesOffsetX", "mediaBadgesOffsetX", 24);
+                    document.getElementById("txtMediaOffsetY").value = getCfg(config, "MediaBadgesOffsetY", "mediaBadgesOffsetY", 24);
+                    document.getElementById("txtMediaScale").value = getCfg(config, "MediaBadgesScalePercent", "mediaBadgesScalePercent", 4.5);
+                    document.getElementById("txtMediaSpacing").value = getCfg(config, "MediaBadgesSpacing", "mediaBadgesSpacing", 8);
+                    document.getElementById("selectMediaDirection").value = getCfg(config, "MediaBadgesDirection", "mediaBadgesDirection", "Horizontal");
+
+                    document.getElementById("chkShowEditionBadges").checked = getCfg(config, "ShowEditionBadges", "showEditionBadges", true);
+                    document.getElementById("chkShowImax").checked = getCfg(config, "ShowImax", "showImax", true);
+                    document.getElementById("chkShowExtended").checked = getCfg(config, "ShowExtended", "showExtended", true);
+                    document.getElementById("chkShowDirectorsCut").checked = getCfg(config, "ShowDirectorsCut", "showDirectorsCut", true);
+                    document.getElementById("chkShowTheatrical").checked = getCfg(config, "ShowTheatrical", "showTheatrical", true);
+                    document.getElementById("chkShowUnrated").checked = getCfg(config, "ShowUnrated", "showUnrated", true);
+                    document.getElementById("chkShowSpecialEdition").checked = getCfg(config, "ShowSpecialEdition", "showSpecialEdition", true);
+                    document.getElementById("chkShowRemastered").checked = getCfg(config, "ShowRemastered", "showRemastered", true);
+
+                    document.getElementById("valEditionAnchor").value = getCfg(config, "EditionBadgesAnchor", "editionBadgesAnchor", "TopRight");
+                    document.getElementById("txtEditionOffsetX").value = getCfg(config, "EditionBadgesOffsetX", "editionBadgesOffsetX", 24);
+                    document.getElementById("txtEditionOffsetY").value = getCfg(config, "EditionBadgesOffsetY", "editionBadgesOffsetY", 24);
+                    document.getElementById("txtEditionScale").value = getCfg(config, "EditionBadgesScalePercent", "editionBadgesScalePercent", 4.5);
+
+                    document.getElementById("chkShow3DBadge").checked = getCfg(config, "Show3DBadge", "show3DBadge", true);
+                    document.getElementById("valThreeDAnchor").value = getCfg(config, "ThreeDBadgeAnchor", "threeDBadgeAnchor", "TopLeft");
+                    document.getElementById("txtThreeDOffsetX").value = getCfg(config, "ThreeDOffsetX", "threeDOffsetX", 24);
+                    document.getElementById("txtThreeDOffsetY").value = getCfg(config, "ThreeDOffsetY", "threeDOffsetY", 24);
+                    document.getElementById("txtThreeDScale").value = getCfg(config, "ThreeDScalePercent", "threeDScalePercent", 4.5);
+
+                    document.getElementById("chkShowRatingBadge").checked = getCfg(config, "ShowRatingBadge", "showRatingBadge", true);
+                    document.getElementById("valRatingAnchor").value = getCfg(config, "RatingBadgeAnchor", "ratingBadgeAnchor", "BottomRight");
+                    document.getElementById("txtRatingOffsetX").value = getCfg(config, "RatingBadgeOffsetX", "ratingBadgeOffsetX", 24);
+                    document.getElementById("txtRatingOffsetY").value = getCfg(config, "RatingBadgeOffsetY", "ratingBadgeOffsetY", 24);
+                    document.getElementById("txtRatingScale").value = getCfg(config, "RatingBadgeScalePercent", "ratingBadgeScalePercent", 4.5);
+
+                    document.getElementById("selectRatingSource").value = getCfg(config, "RatingSource", "ratingSource", "Community");
+                    document.getElementById("selectRatingColorMode").value = getCfg(config, "RatingColorMode", "ratingColorMode", "DynamicTiers");
+                    document.getElementById("colRatingFixed").value = getCfg(config, "RatingFixedColor", "ratingFixedColor", "#F5C518");
+                    document.getElementById("colRatingText").value = getCfg(config, "RatingTextColor", "ratingTextColor", "#000000");
+                    document.getElementById("chkUseGlobalCornerRadiusForRating").checked = getCfg(config, "UseGlobalCornerRadiusForRating", "useGlobalCornerRadiusForRating", true);
+                    document.getElementById("txtRatingCornerRadius").value = getCfg(config, "RatingCornerRadius", "ratingCornerRadius", 6);
+                    document.getElementById("txtRatingPaddingX").value = getCfg(config, "RatingPaddingX", "ratingPaddingX", 8);
+
+                    ratingTiersData = [];
+                    var tiers = getCfg(config, "RatingTiers", "ratingTiers", null);
+                    if (tiers && tiers.length > 0) {
+                        tiers.forEach(function (t) {
+                            ratingTiersData.push({
+                                minScore: getCfg(t, "MinScore", "minScore", 0),
+                                maxScore: getCfg(t, "MaxScore", "maxScore", 10),
+                                color: getCfg(t, "Color", "color", "#5BC4F0"),
+                                name: getCfg(t, "Name", "name", "")
+                            });
+                        });
+                    } else {
+                        ratingTiersData = JSON.parse(JSON.stringify(default5Tiers));
+                    }
+                    renderTiers();
+
+                    syncAnchorUI("valMediaAnchor");
+                    syncAnchorUI("valEditionAnchor");
+                    syncAnchorUI("valThreeDAnchor");
+                    syncAnchorUI("valRatingAnchor");
+
+                    customBadgesData = {};
+                    var badges = getCfg(config, "CustomBadges", "customBadges", null);
+                    if (badges && badges.length > 0) {
+                        badges.forEach(function (b) {
+                            var k = b.Key || b.key || b.BadgeKey || b.badgeKey;
+                            var d = b.Data || b.data || b.Base64Data || b.base64Data;
+                            if (k && d) customBadgesData[k] = d;
+                        });
+                    }
+                    renderBadgeManager();
+                    syncVisibilityStates();
+                }
+
+                function setupImportExport() {
+                    var exportBtn = document.getElementById("btnExportSettings");
+                    var importInput = document.getElementById("fileImportSettings");
+                    var statusEl = document.getElementById("lblImportExportStatus");
+
+                    if (exportBtn) {
+                        exportBtn.addEventListener("click", function () {
+                            var data = buildConfigFromForm({});
+                            var json = JSON.stringify(data, null, 2);
+                            var blob = new Blob([json], { type: "application/json" });
+                            var url = URL.createObjectURL(blob);
+                            var a = document.createElement("a");
+                            a.href = url;
+                            a.download = "enhanced-posters-settings.json";
+                            document.body.appendChild(a);
+                            a.click();
+                            document.body.removeChild(a);
+                            URL.revokeObjectURL(url);
+                            if (statusEl) statusEl.textContent = "Exported enhanced-posters-settings.json";
+                        });
+                    }
+
+                    if (importInput) {
+                        importInput.addEventListener("change", function (e) {
+                            var file = e.target.files && e.target.files[0];
+                            if (!file) return;
+                            var reader = new FileReader();
+                            reader.onload = function (evt) {
+                                try {
+                                    var parsed = JSON.parse(evt.target.result);
+                                    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+                                        throw new Error("Invalid configuration object");
+                                    }
+                                    var existingThemes = Array.from(document.querySelectorAll("#selectTheme option")).map(function (o) { return o.value; });
+                                    isLoadingConfig = true;
+                                    applyConfigToForm(parsed, existingThemes);
+                                    isLoadingConfig = false;
+                                    setDirty(true);
+                                    requestLivePreview();
+                                    if (statusEl) statusEl.textContent = "Imported settings from " + file.name + " — click Save to apply.";
+                                } catch (err) {
+                                    if (statusEl) statusEl.textContent = "Import failed: " + (err ? err.message : "invalid JSON");
+                                } finally {
+                                    importInput.value = "";
+                                }
+                            };
+                            reader.readAsText(file);
+                        });
+                    }
                 }
 
                 function setupTaskRunner() {
@@ -2012,6 +2215,7 @@
                         setupAnchorGrids();
                         setupTierButtons();
                         setupTaskRunner();
+                        setupImportExport();
 
                         var refreshBtn = document.getElementById("btnRefreshPreview");
                         if (refreshBtn) {
@@ -2028,11 +2232,11 @@
 
                         var pageEl = document.getElementById("EnhancedPostersConfigPage");
                         pageEl.addEventListener("input", function (e) {
-                            if (e.target && e.target.id === "selectPreviewItem") return;
+                            if (e.target && (e.target.id === "selectPreviewItem" || e.target.id === "fileImportSettings")) return;
                             onFormChanged();
                         });
                         pageEl.addEventListener("change", function (e) {
-                            if (e.target && e.target.id === "selectPreviewItem") return;
+                            if (e.target && (e.target.id === "selectPreviewItem" || e.target.id === "fileImportSettings")) return;
                             onFormChanged();
                         });
                     }
@@ -2046,139 +2250,22 @@
                         var config = results[0];
                         var info = results[1];
 
-                        document.getElementById("chkSaveOriginalBesideMedia").checked = getCfg(config, "SaveOriginalBesideMedia", "saveOriginalBesideMedia", true);
-                        document.getElementById("chkAutoCropToPortraitRatio").checked = getCfg(config, "AutoCropToPortraitRatio", "autoCropToPortraitRatio", true);
-                        document.getElementById("chkResizeLowResolutionPosters").checked = getCfg(config, "ResizeLowResolutionPosters", "resizeLowResolutionPosters", true);
-                        document.getElementById("chkAutoEnhanceOnLibraryImport").checked = getCfg(config, "AutoEnhanceOnLibraryImport", "autoEnhanceOnLibraryImport", false);
-
-                        var targetW = getCfg(config, "TargetPosterWidth", "targetPosterWidth", 1000);
-                        document.getElementById("selectTargetResolution").value = targetW >= 2000 ? "2000x3000" : "1000x1500";
-                        document.getElementById("selectSource").value = getCfg(config, "Source", "source", "LocalFirst");
-
-                        var currentTheme = getCfg(config, "Theme", "theme", "default");
-                        selectedLibraryIds = getCfg(config, "EnabledLibraryIds", "enabledLibraryIds", []) || [];
-
                         var verBadge = document.getElementById("lblPluginVersion");
+                        var availableThemes = ["default"];
                         if (info) {
                             if (verBadge && (info.Version || info.version)) {
                                 verBadge.textContent = "v" + (info.Version || info.version);
                                 verBadge.style.display = "inline-block";
                             }
-                            populateThemesDropdown(info.Themes || info.themes, currentTheme);
+                            availableThemes = info.Themes || info.themes || ["default"];
                             availableLibraries = info.Libraries || info.libraries || [];
                             populateSampleItemsDropdown(info.SampleItems || info.sampleItems || []);
                         } else {
                             if (verBadge) verBadge.style.display = "none";
-                            populateThemesDropdown(["default"], currentTheme);
                             availableLibraries = [];
                         }
-                        renderLibraryFilter();
 
-                        document.getElementById("chkCombineBadgesInPill").checked = getCfg(config, "CombineBadgesInPill", "combineBadgesInPill", true);
-                        document.getElementById("colPillBackground").value = getCfg(config, "PillBackgroundColor", "pillBackgroundColor", "#000000");
-                        document.getElementById("rngPillOpacity").value = getCfg(config, "PillBackgroundOpacity", "pillBackgroundOpacity", 0.65);
-                        document.getElementById("txtPillCornerRadius").value = getCfg(config, "PillCornerRadius", "pillCornerRadius", 10);
-                        document.getElementById("txtPillPaddingX").value = getCfg(config, "PillPaddingX", "pillPaddingX", 14);
-                        document.getElementById("txtPillPaddingY").value = getCfg(config, "PillPaddingY", "pillPaddingY", 10);
-                        document.getElementById("txtPillItemSpacing").value = getCfg(config, "PillItemSpacing", "pillItemSpacing", 14);
-
-                        var resOn = getCfg(config, "ShowResolutionBadges", "showResolutionBadges", true);
-                        var vrOn = getCfg(config, "ShowVideoRangeBadges", "showVideoRangeBadges", true);
-                        document.getElementById("chkShowMediaBadges").checked = resOn || vrOn;
-                        document.getElementById("chkShow4K").checked = getCfg(config, "Show4K", "show4K", true);
-                        document.getElementById("chkShow1080p").checked = getCfg(config, "Show1080p", "show1080p", false);
-                        document.getElementById("chkShow720p").checked = getCfg(config, "Show720p", "show720p", true);
-                        document.getElementById("chkShowSD").checked = getCfg(config, "ShowSD", "showSD", false);
-
-                        document.getElementById("chkShowDolbyVision").checked = getCfg(config, "ShowDolbyVision", "showDolbyVision", true);
-                        document.getElementById("chkShowHdr10Plus").checked = getCfg(config, "ShowHdr10Plus", "showHdr10Plus", true);
-                        document.getElementById("chkShowHdr10").checked = getCfg(config, "ShowHdr10", "showHdr10", true);
-                        document.getElementById("chkShowHdr").checked = getCfg(config, "ShowHdr", "showHdr", true);
-                        document.getElementById("chkShowHlg").checked = getCfg(config, "ShowHlg", "showHlg", false);
-
-                        document.getElementById("chkShowAudioBadges").checked = getCfg(config, "ShowAudioBadges", "showAudioBadges", false);
-                        document.getElementById("chkShowDolbyAtmos").checked = getCfg(config, "ShowDolbyAtmos", "showDolbyAtmos", true);
-                        document.getElementById("chkShowTrueHd").checked = getCfg(config, "ShowTrueHd", "showTrueHd", false);
-                        document.getElementById("chkShowDtsX").checked = getCfg(config, "ShowDtsX", "showDtsX", true);
-                        document.getElementById("chkShowDtsHdMa").checked = getCfg(config, "ShowDtsHdMa", "showDtsHdMa", false);
-                        document.getElementById("chkShowFlac").checked = getCfg(config, "ShowFlac", "showFlac", false);
-                        document.getElementById("chkPreferCombinedResolutionAndHdrBadges").checked = getCfg(config, "PreferCombinedResolutionAndHdrBadges", "preferCombinedResolutionAndHdrBadges", true);
-                        document.getElementById("chkPreferCombinedAudioBadges").checked = getCfg(config, "PreferCombinedAudioBadges", "preferCombinedAudioBadges", true);
-
-                        document.getElementById("valMediaAnchor").value = getCfg(config, "MediaBadgesAnchor", "mediaBadgesAnchor", "BottomLeft");
-                        document.getElementById("txtMediaOffsetX").value = getCfg(config, "MediaBadgesOffsetX", "mediaBadgesOffsetX", 24);
-                        document.getElementById("txtMediaOffsetY").value = getCfg(config, "MediaBadgesOffsetY", "mediaBadgesOffsetY", 24);
-                        document.getElementById("txtMediaScale").value = getCfg(config, "MediaBadgesScalePercent", "mediaBadgesScalePercent", 4.5);
-                        document.getElementById("txtMediaSpacing").value = getCfg(config, "MediaBadgesSpacing", "mediaBadgesSpacing", 8);
-                        document.getElementById("selectMediaDirection").value = getCfg(config, "MediaBadgesDirection", "mediaBadgesDirection", "Horizontal");
-
-                        document.getElementById("chkShowEditionBadges").checked = getCfg(config, "ShowEditionBadges", "showEditionBadges", true);
-                        document.getElementById("chkShowImax").checked = getCfg(config, "ShowImax", "showImax", true);
-                        document.getElementById("chkShowExtended").checked = getCfg(config, "ShowExtended", "showExtended", true);
-                        document.getElementById("chkShowDirectorsCut").checked = getCfg(config, "ShowDirectorsCut", "showDirectorsCut", true);
-                        document.getElementById("chkShowTheatrical").checked = getCfg(config, "ShowTheatrical", "showTheatrical", true);
-                        document.getElementById("chkShowUnrated").checked = getCfg(config, "ShowUnrated", "showUnrated", true);
-                        document.getElementById("chkShowSpecialEdition").checked = getCfg(config, "ShowSpecialEdition", "showSpecialEdition", true);
-                        document.getElementById("chkShowRemastered").checked = getCfg(config, "ShowRemastered", "showRemastered", true);
-
-                        document.getElementById("valEditionAnchor").value = getCfg(config, "EditionBadgesAnchor", "editionBadgesAnchor", "TopRight");
-                        document.getElementById("txtEditionOffsetX").value = getCfg(config, "EditionBadgesOffsetX", "editionBadgesOffsetX", 24);
-                        document.getElementById("txtEditionOffsetY").value = getCfg(config, "EditionBadgesOffsetY", "editionBadgesOffsetY", 24);
-                        document.getElementById("txtEditionScale").value = getCfg(config, "EditionBadgesScalePercent", "editionBadgesScalePercent", 4.5);
-
-                        document.getElementById("chkShow3DBadge").checked = getCfg(config, "Show3DBadge", "show3DBadge", true);
-                        document.getElementById("valThreeDAnchor").value = getCfg(config, "ThreeDBadgeAnchor", "threeDBadgeAnchor", "TopLeft");
-                        document.getElementById("txtThreeDOffsetX").value = getCfg(config, "ThreeDOffsetX", "threeDOffsetX", 24);
-                        document.getElementById("txtThreeDOffsetY").value = getCfg(config, "ThreeDOffsetY", "threeDOffsetY", 24);
-                        document.getElementById("txtThreeDScale").value = getCfg(config, "ThreeDScalePercent", "threeDScalePercent", 4.5);
-
-                        document.getElementById("chkShowRatingBadge").checked = getCfg(config, "ShowRatingBadge", "showRatingBadge", true);
-                        document.getElementById("valRatingAnchor").value = getCfg(config, "RatingBadgeAnchor", "ratingBadgeAnchor", "BottomRight");
-                        document.getElementById("txtRatingOffsetX").value = getCfg(config, "RatingBadgeOffsetX", "ratingBadgeOffsetX", 24);
-                        document.getElementById("txtRatingOffsetY").value = getCfg(config, "RatingBadgeOffsetY", "ratingBadgeOffsetY", 24);
-                        document.getElementById("txtRatingScale").value = getCfg(config, "RatingBadgeScalePercent", "ratingBadgeScalePercent", 4.5);
-
-                        document.getElementById("selectRatingSource").value = getCfg(config, "RatingSource", "ratingSource", "Community");
-                        document.getElementById("selectRatingColorMode").value = getCfg(config, "RatingColorMode", "ratingColorMode", "DynamicTiers");
-                        document.getElementById("colRatingFixed").value = getCfg(config, "RatingFixedColor", "ratingFixedColor", "#F5C518");
-                        document.getElementById("colRatingText").value = getCfg(config, "RatingTextColor", "ratingTextColor", "#000000");
-                        document.getElementById("chkUseGlobalCornerRadiusForRating").checked = getCfg(config, "UseGlobalCornerRadiusForRating", "useGlobalCornerRadiusForRating", true);
-                        document.getElementById("txtRatingCornerRadius").value = getCfg(config, "RatingCornerRadius", "ratingCornerRadius", 6);
-                        document.getElementById("txtRatingPaddingX").value = getCfg(config, "RatingPaddingX", "ratingPaddingX", 8);
-
-                        ratingTiersData = [];
-                        var tiers = getCfg(config, "RatingTiers", "ratingTiers", null);
-                        if (tiers && tiers.length > 0) {
-                            tiers.forEach(function (t) {
-                                ratingTiersData.push({
-                                    minScore: getCfg(t, "MinScore", "minScore", 0),
-                                    maxScore: getCfg(t, "MaxScore", "maxScore", 10),
-                                    color: getCfg(t, "Color", "color", "#5BC4F0"),
-                                    name: getCfg(t, "Name", "name", "")
-                                });
-                            });
-                        } else {
-                            ratingTiersData = JSON.parse(JSON.stringify(default5Tiers));
-                        }
-                        renderTiers();
-
-                        syncAnchorUI("valMediaAnchor");
-                        syncAnchorUI("valEditionAnchor");
-                        syncAnchorUI("valThreeDAnchor");
-                        syncAnchorUI("valRatingAnchor");
-
-                        customBadgesData = {};
-                        var badges = getCfg(config, "CustomBadges", "customBadges", null);
-                        if (badges && badges.length > 0) {
-                            badges.forEach(function (b) {
-                                var k = b.Key || b.key || b.BadgeKey || b.badgeKey;
-                                var d = b.Data || b.data || b.Base64Data || b.base64Data;
-                                if (k && d) customBadgesData[k] = d;
-                            });
-                        }
-                        renderBadgeManager();
-
-                        syncVisibilityStates();
+                        applyConfigToForm(config, availableThemes);
                         setDirty(false);
                         isLoadingConfig = false;
                         requestLivePreview();

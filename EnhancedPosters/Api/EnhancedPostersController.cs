@@ -89,21 +89,24 @@ public class EnhancedPostersController : ControllerBase
             }
         }
 
-        var sampleItems = _libraryManager.GetItemList(new InternalItemsQuery
+        var allItems = _libraryManager.GetItemList(new InternalItemsQuery
         {
             IncludeItemTypes = [BaseItemKind.Movie, BaseItemKind.Series],
-            Recursive = true,
-            Limit = 60
-        })
-        .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
-        .Select(item => new PreviewItemDto
-        {
-            Id = item.Id.ToString("N"),
-            Name = item.Name ?? "Untitled",
-            Year = item.ProductionYear,
-            Type = item is Movie ? "Movie" : "Series"
-        })
-        .ToList();
+            Recursive = true
+        });
+
+        var sampleItems = allItems
+            .OrderBy(_ => Random.Shared.Next())
+            .Take(20)
+            .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(item => new PreviewItemDto
+            {
+                Id = item.Id.ToString("N"),
+                Name = item.Name ?? "Untitled",
+                Year = item.ProductionYear,
+                Type = item is Movie ? "Movie" : "Series"
+            })
+            .ToList();
 
         return Ok(new PluginInfoResponse
         {

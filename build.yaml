@@ -1,7 +1,7 @@
 ---
 name: "Enhanced Posters"
 guid: "e2a4f610-705b-4c59-bfcb-96d54238e88e"
-version: "1.6.0.0"
+version: "1.6.0.1"
 targetAbi: "10.11.10.0"
 framework: "net9.0"
 overview: "Non-destructive poster overlays with media badges and dynamic ratings for Jellyfin."
@@ -13,7 +13,13 @@ imageUrl: "https://raw.githubusercontent.com/PlazzmiK/jellyfin-enhanced-posters/
 artifacts:
   - "EnhancedPosters.dll"
 changelog: |
+  ### Added
+  - **Export & Import Settings:** Added JSON configuration export (`enhanced-posters-settings.json`) and import under *Library & Tasks* so badge layouts, pill styling, rating tiers, and custom badges can be backed up or transferred easily.
+
   ### Changed
-  - **Jellyfin-Native Settings UI Overhaul:** Redesigned the plugin configuration page with a sticky top header bar (version badge, unsaved-changes indicator, quick Run Update button, and always-accessible Save button), horizontal Material Icon tabs (**Badges & Layout**, **Pill & Ratings**, **Themes & Assets**, **Library & Tasks**), and neutral translucent surfaces that match Jellyfin's native themes.
-  - **Persistent Live SkiaSharp Preview Rail:** Kept the live server-side SkiaSharp preview pinned on the right across all visual tabs (Badges & Layout, Pill & Ratings, and Themes & Assets) with a library item selector and manual refresh button.
-  - **Cleaner Layout & Progressive Disclosure:** Consolidated each badge group's anchor picker, offsets, and scale onto a single row, removed redundant anchor dropdowns, collapsed disabled sections automatically, expanded categorized custom badge overrides to 27 keys, and redesigned the Task Runner into a clean action list with a unified progress banner.
+  - **Plugin Icon:** Switched the Jellyfin sidebar and settings header icon from `photo_library` to `auto_awesome`.
+  - **Random Preview Picker:** Live preview dropdown now selects 20 random Movies/Series from across the entire library instead of only the first alphabetically.
+  - **Cleaner Preview Card:** Removed the static `"Rendered live by SkiaSharp"` footer caption below the live preview image.
+
+  ### Fixed
+  - **3D Badge Scaling:** Removed the baked-in translucent pill padding from `3d.png` (`300×98` → `238×56`) so the 3D glasses icon and text render at full height matching `IMAX`, `4K`, and other badges inside the unified pill.

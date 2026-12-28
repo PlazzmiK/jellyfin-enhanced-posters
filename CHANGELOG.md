@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0.1] - 2026-12-28
+
+### Added
+- **Export & Import Settings:** Added JSON configuration export (`enhanced-posters-settings.json`) and import under *Library & Tasks* so badge layouts, pill styling, rating tiers, and custom badges can be backed up or transferred easily.
+
+### Changed
+- **Plugin Icon:** Switched the Jellyfin sidebar and settings header icon from `photo_library` to `auto_awesome`.
+- **Random Preview Picker:** Live preview dropdown now selects 20 random Movies/Series from across the entire library instead of only the first alphabetically.
+- **Cleaner Preview Card:** Removed the static `"Rendered live by SkiaSharp"` footer caption below the live preview image.
+
+### Fixed
+- **3D Badge Scaling:** Removed the baked-in translucent pill padding from `3d.png` (`300×98` → `238×56`) so the 3D glasses icon and text render at full height matching `IMAX`, `4K`, and other badges inside the unified pill.
+
 ## [1.6.0] - 2026-12-27
 
 ### Changed
@@ -132,7 +145,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Interactive configuration dashboard with real-time live preview.
 - One-click restore scheduled task to revert all posters to originals.
 
-[Unreleased]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.6.0...HEAD
+[Unreleased]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.6.0.1...HEAD
+[1.6.0.1]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.6.0...1.6.0.1
 [1.6.0]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.5.1...1.6.0
 [1.5.1]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.5.0...1.5.1
 [1.5.0]: https://github.com/PlazzmiK/jellyfin-enhanced-posters/compare/1.4.2...1.5.0

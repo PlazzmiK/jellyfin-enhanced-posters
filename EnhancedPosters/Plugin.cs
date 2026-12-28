@@ -52,7 +52,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
                 EmbeddedResourcePath = string.Format(CultureInfo.InvariantCulture, "{0}.Configuration.configPage.html", GetType().Namespace),
                 EnableInMainMenu = true,
                 MenuSection = "plugins",
-                MenuIcon = "photo_library",
+                MenuIcon = "auto_awesome",
                 DisplayName = "Enhanced Posters"
             }
         ];
