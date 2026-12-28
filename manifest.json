@@ -9,6 +9,14 @@
         "imageUrl": "https://raw.githubusercontent.com/PlazzmiK/jellyfin-enhanced-posters/master/Assets/Catalog.png",
         "versions": [
             {
+                "version": "1.6.0.3",
+                "changelog": "### Changed\n- **Instant Settings Page Load:** Pushed the 20-random-title preview query into SQLite (`ItemSortBy.Random` with `Limit = 20`) instead of hydrating the full library in memory, unblocked `Dashboard.hideLoadingMsg()` from waiting on `GET /EnhancedPosters/Info`, and lazy-loaded + cached `GET /EnhancedPosters/Badges` only when the *Themes & Assets* tab is opened.\n",
+                "targetAbi": "10.11.10.0",
+                "sourceUrl": "https://github.com/PlazzmiK/jellyfin-enhanced-posters/releases/download/1.6.0.3/enhanced-posters_1.6.0.3.zip",
+                "checksum": "6375bc6f1cafe17437b08164077fc7c2",
+                "timestamp": "2026-12-28T11:46:35Z"
+            },
+            {
                 "version": "1.6.0.2",
                 "changelog": "### Added\n- **Live Active Badge Thumbnails (`GET /EnhancedPosters/Badges`):** The *Themes & Assets* tab now renders the actual active PNG badge image for all 27 badge keys directly from your selected theme (or custom upload) and refreshes live when switching themes.\n- **Revert to Theme Defaults:** Added a `Custom` indicator and per-badge **Revert to theme default** button, plus a **Revert All to Theme** action to restore all custom overrides back to the active/default theme in one click.\n",
                 "targetAbi": "10.11.10.0",
